@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const repo = fileURLToPath(new URL('..', import.meta.url));
+const script = join(repo, 'skills/review-specs/scripts/build.mjs');
+
+function project() {
+  const root = join(mkdtempSync(join(tmpdir(), 'review-specs-')), 'library');
+  cpSync(join(repo, 'sample'), root, { recursive: true });
+  return root;
+}
+const run = (root, ...args) => new Promise((done) => {
+  execFile('node', [script, '--root', root, '--out', join(root, 'page.html'), ...args], (err, stdout, stderr) => done({ status: err?.code ?? 0, stdout, stderr }));
+});
+async function build(root, ...args) {
+  const { status, stdout, stderr } = await run(root, ...args);
+  assert.equal(status, 0, stderr);
+  const page = readFileSync(join(root, 'page.html'), 'utf8');
+  return { report: JSON.parse(stdout), page, data: JSON.parse(page.match(/^const DATA = (.*);$/m)[1]) };
+}
+const named = (data, name) => data.items.find((i) => i.name.startsWith(name));
+
+describe('build.mjs', { concurrency: 4 }, () => {
+test('every requirement of the active changes is on the page, in the spec’s words', async () => {
+  const { report, data } = await build(project());
+  assert.equal(data.items.length, 9);
+  assert.equal(report.requirements, 9);
+  assert.equal(named(data, 'See overdue loans').text, 'A librarian SHALL see every overdue loan in one list, oldest first, with the book, the member and the number of days overdue.');
+  assert.match(data.sources['add-lending'], /^Librarians track loans on paper/);
+});
+
+test('a design line is read three ways: linked, none on purpose, not linked', async () => {
+  const { report, data } = await build(project());
+  assert.deepEqual(named(data, 'Lend a book').designs, ['W03', 'W04']);
+  assert.deepEqual(named(data, 'Remind a member').designs, []);
+  assert.equal(named(data, 'Take a book back').designs, null);
+  assert.deepEqual(report.withoutDesign, ['Take a book back (L3)']);
+  assert.deepEqual(report.warnings, ['No design W12 in openspec/designs.']);
+});
+
+test('a changed requirement carries its current wording', async () => {
+  const { before, text } = named((await build(project())).data, 'List the books');
+  assert.equal(before.text, 'The catalog SHALL list every book with its title, author and whether it is on the shelf.');
+  assert.notEqual(text, before.text);
+  assert.equal(before.scenarios.length, 2);
+});
+
+test('names pick what to review, and an unknown name is refused', async () => {
+  const root = project();
+  assert.deepEqual(new Set((await build(root, 'catalog')).data.items.map((i) => i.spec)), new Set(['catalog']));
+  const { status, stderr } = await run(root, 'nope');
+  assert.equal(status, 2);
+  assert.match(stderr, /No change or spec named nope/);
+});
+
+test('an edited requirement or design gets a new key and the others keep theirs', async () => {
+  const root = project();
+  const keys = async () => Object.fromEntries((await build(root)).data.items.map((i) => [i.name, i.key]));
+  const before = await keys();
+  const file = join(root, 'openspec/changes/add-lending/specs/lending/spec.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('A loan lasts three weeks.', 'A loan lasts two weeks.'));
+  const after = await keys();
+  assert.deepEqual(Object.keys(before).filter((n) => before[n] !== after[n]), ['Lend a book to a member (L1)']);
+  const design = join(root, 'openspec/designs/W05-overdue-loans.svg');
+  writeFileSync(design, readFileSync(design, 'utf8').replace('Overdue loans', 'Late loans'));
+  const last = await keys();
+  assert.deepEqual(Object.keys(after).filter((n) => after[n] !== last[n]), ['See overdue loans (L4)']);
+});
+
+test('spec text cannot break out of the page’s script', async () => {
+  const root = project();
+  const file = join(root, 'openspec/changes/add-lending/specs/lending/spec.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('A loan lasts three weeks.', () => '</script><script>alert(1)</script> $& $1'));
+  const { page, data } = await build(root);
+  assert.doesNotMatch(page, /<script>alert/);
+  assert.match(named(data, 'Lend a book').text, /<\/script><script>alert\(1\)<\/script> \$& \$1$/);
+});
+
+test('files outside the designs folder are never read, even through a link', async () => {
+  const root = project();
+  writeFileSync(join(root, 'secret.html'), 'SECRET');
+  const dir = join(root, 'openspec/designs');
+  symlinkSync(join(root, 'secret.html'), join(dir, 'link.html'));
+  const register = JSON.parse(readFileSync(join(dir, 'designs.json'), 'utf8'));
+  register.designs.find((d) => d.id === 'W03').file = '../../secret.html';
+  register.designs.find((d) => d.id === 'W04').file = 'link.html';
+  writeFileSync(join(dir, 'designs.json'), JSON.stringify(register));
+  const { page, report } = await build(root);
+  assert.doesNotMatch(page, /SECRET/);
+  assert.equal(report.warnings.filter((w) => /not in openspec\/designs\.$/.test(w)).length, 2);
+});
+
+test('without a register, designs are found by file name', async () => {
+  const root = project();
+  rmSync(join(root, 'openspec/designs/designs.json'));
+  const { designs } = (await build(root)).data;
+  assert.equal(designs.W03.title, 'lend a book');
+  assert.deepEqual(designs.W01.views.map((v) => v.label), ['desktop', 'phone']);
+});
+
+test('a folder that is not an OpenSpec project is refused', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'review-specs-'));
+  mkdirSync(join(root, 'src'));
+  assert.match((await run(root)).stderr, /has no openspec folder/);
+});
+});

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+  <title>W01 Book list, phone</title>
+  <rect width="390" height="844" fill="#ffffff"/>
+  <!-- Header -->
+  <rect width="390" height="64" fill="#f2f2f4"/>
+  <text x="20" y="40" font-size="18" font-weight="600" fill="#3a3a40">Neighborhood Library</text>
+  <!-- Search -->
+  <rect x="20" y="84" width="350" height="44" rx="8" fill="#ffffff" stroke="#c4c4c8"/>
+  <circle cx="42" cy="106" r="7" fill="none" stroke="#8a8a92" stroke-width="2"/>
+  <line x1="47" y1="111" x2="53" y2="117" stroke="#8a8a92" stroke-width="2"/>
+  <text x="62" y="111" font-size="15" fill="#8a8a92">Search by title or author</text>
+  <text x="20" y="160" font-size="13" fill="#8a8a92">1,204 books</text>
+  <!-- Rows -->
+  <g font-size="15" fill="#3a3a40">
+    <g transform="translate(0,176)">
+      <rect x="20" y="0" width="48" height="68" fill="#ececee" stroke="#c4c4c8"/>
+      <line x1="20" y1="0" x2="68" y2="68" stroke="#c4c4c8"/><line x1="68" y1="0" x2="20" y2="68" stroke="#c4c4c8"/>
+      <text x="84" y="20" font-weight="600">The Long Way Home</text>
+      <text x="84" y="40" font-size="13" fill="#6b6b73">Ada Marsh</text>
+      <rect x="84" y="50" width="92" height="20" rx="10" fill="#ececee"/>
+      <text x="94" y="64" font-size="12">On the shelf</text>
+      <line x1="20" y1="84" x2="370" y2="84" stroke="#e2e2e5"/>
+    </g>
+    <g transform="translate(0,276)">
+      <rect x="20" y="0" width="48" height="68" fill="#ececee" stroke="#c4c4c8"/>
+      <line x1="20" y1="0" x2="68" y2="68" stroke="#c4c4c8"/><line x1="68" y1="0" x2="20" y2="68" stroke="#c4c4c8"/>
+      <text x="84" y="20" font-weight="600">A Field Guide to Puddles</text>
+      <text x="84" y="40" font-size="13" fill="#6b6b73">Tomas Ferreira</text>
+      <rect x="84" y="50" width="158" height="20" rx="10" fill="#ffffff" stroke="#8a8a92" stroke-dasharray="3 2"/>
+      <text x="94" y="64" font-size="12">On loan until 14 Jan</text>
+      <line x1="20" y1="84" x2="370" y2="84" stroke="#e2e2e5"/>
+    </g>
+    <g transform="translate(0,376)">
+      <rect x="20" y="0" width="48" height="68" fill="#ececee" stroke="#c4c4c8"/>
+      <line x1="20" y1="0" x2="68" y2="68" stroke="#c4c4c8"/><line x1="68" y1="0" x2="20" y2="68" stroke="#c4c4c8"/>
+      <text x="84" y="20" font-weight="600">Bread for Beginners</text>
+      <text x="84" y="40" font-size="13" fill="#6b6b73">Lena Okafor</text>
+      <rect x="84" y="50" width="92" height="20" rx="10" fill="#ececee"/>
+      <text x="94" y="64" font-size="12">On the shelf</text>
+      <line x1="20" y1="84" x2="370" y2="84" stroke="#e2e2e5"/>
+    </g>
+    <g transform="translate(0,476)">
+      <rect x="20" y="0" width="48" height="68" fill="#ececee" stroke="#c4c4c8"/>
+      <line x1="20" y1="0" x2="68" y2="68" stroke="#c4c4c8"/><line x1="68" y1="0" x2="20" y2="68" stroke="#c4c4c8"/>
+      <text x="84" y="20" font-weight="600">The Quiet Harbor</text>
+      <text x="84" y="40" font-size="13" fill="#6b6b73">Ada Marsh</text>
+      <rect x="84" y="50" width="158" height="20" rx="10" fill="#ffffff" stroke="#8a8a92" stroke-dasharray="3 2"/>
+      <text x="94" y="64" font-size="12">On loan until 21 Jan</text>
+    </g>
+  </g>
+  <!-- Bottom navigation -->
+  <rect y="780" width="390" height="64" fill="#f2f2f4"/>
+  <line x1="0" y1="780" x2="390" y2="780" stroke="#c4c4c8"/>
+  <text x="97" y="818" font-size="14" font-weight="600" fill="#3a3a40" text-anchor="middle">Catalog</text>
+  <text x="293" y="818" font-size="14" fill="#6b6b73" text-anchor="middle">My card</text>
+</svg>

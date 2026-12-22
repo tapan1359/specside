@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+  <title>W01 Book list, desktop</title>
+  <rect width="1280" height="800" fill="#ffffff"/>
+  <!-- Top bar -->
+  <rect width="1280" height="64" fill="#f2f2f4"/>
+  <text x="32" y="40" font-size="20" font-weight="600" fill="#3a3a40">Neighborhood Library</text>
+  <text x="1060" y="40" font-size="15" font-weight="600" fill="#3a3a40">Catalog</text>
+  <text x="1150" y="40" font-size="15" fill="#6b6b73">My card</text>
+  <!-- Filters -->
+  <g font-size="14" fill="#3a3a40">
+    <text x="32" y="112" font-size="13" font-weight="600" fill="#6b6b73">SHELF STATUS</text>
+    <circle cx="42" cy="140" r="7" fill="#55555c"/><text x="58" y="145">All books</text>
+    <circle cx="42" cy="170" r="7" fill="none" stroke="#8a8a92"/><text x="58" y="175">On the shelf</text>
+    <circle cx="42" cy="200" r="7" fill="none" stroke="#8a8a92"/><text x="58" y="205">On loan</text>
+  </g>
+  <line x1="260" y1="88" x2="260" y2="776" stroke="#e2e2e5"/>
+  <!-- Search -->
+  <rect x="288" y="88" width="640" height="44" rx="8" fill="#ffffff" stroke="#c4c4c8"/>
+  <text x="308" y="116" font-size="15" fill="#8a8a92">Search by title or author</text>
+  <rect x="944" y="88" width="120" height="44" rx="8" fill="#55555c"/>
+  <text x="1004" y="116" font-size="15" fill="#ffffff" text-anchor="middle">Search</text>
+  <text x="288" y="164" font-size="13" fill="#8a8a92">1,204 books</text>
+  <!-- Table -->
+  <g font-size="14" fill="#3a3a40">
+    <rect x="288" y="180" width="960" height="40" fill="#f2f2f4"/>
+    <g font-size="13" font-weight="600" fill="#6b6b73">
+      <text x="304" y="205">Title</text><text x="704" y="205">Author</text><text x="904" y="205">Year</text><text x="1004" y="205">Status</text>
+    </g>
+    <g>
+      <text x="304" y="252" font-weight="600">The Long Way Home</text><text x="704" y="252">Ada Marsh</text><text x="904" y="252">2019</text><text x="1004" y="252">On the shelf</text>
+      <line x1="288" y1="270" x2="1248" y2="270" stroke="#e2e2e5"/>
+      <text x="304" y="302" font-weight="600">A Field Guide to Puddles</text><text x="704" y="302">Tomas Ferreira</text><text x="904" y="302">2021</text><text x="1004" y="302">On loan until 14 Jan</text>
+      <line x1="288" y1="320" x2="1248" y2="320" stroke="#e2e2e5"/>
+      <text x="304" y="352" font-weight="600">Bread for Beginners</text><text x="704" y="352">Lena Okafor</text><text x="904" y="352">2016</text><text x="1004" y="352">On the shelf</text>
+      <line x1="288" y1="370" x2="1248" y2="370" stroke="#e2e2e5"/>
+      <text x="304" y="402" font-weight="600">The Quiet Harbor</text><text x="704" y="402">Ada Marsh</text><text x="904" y="402">2023</text><text x="1004" y="402">On loan until 21 Jan</text>
+      <line x1="288" y1="420" x2="1248" y2="420" stroke="#e2e2e5"/>
+      <text x="304" y="452" font-weight="600">Maps of Small Towns</text><text x="704" y="452">Priya Nair</text><text x="904" y="452">2012</text><text x="1004" y="452">On the shelf</text>
+      <line x1="288" y1="470" x2="1248" y2="470" stroke="#e2e2e5"/>
+    </g>
+  </g>
+  <!-- Empty-search note -->
+  <rect x="288" y="520" width="960" height="96" rx="8" fill="none" stroke="#c4c4c8" stroke-dasharray="6 4"/>
+  <text x="768" y="560" font-size="14" fill="#6b6b73" text-anchor="middle">When nothing matches: "No books match. Clear the search"</text>
+  <text x="768" y="586" font-size="14" fill="#6b6b73" text-anchor="middle">When the catalog is empty: "There are no books yet"</text>
+</svg>

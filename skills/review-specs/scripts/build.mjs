@@ -1,0 +1,190 @@
+#!/usr/bin/env node
+// Fills assets/review.html with a project's OpenSpec requirements and designs.
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const HELP = `Usage: node build.mjs [names...] [--root <project>] [--out <file>]
+
+Builds a page for reviewing OpenSpec requirements beside their designs.
+
+  names    Changes or specs to review. Default: every active change,
+           or every current spec when there is no active change.
+  --root   The OpenSpec project. Default: the current folder.
+  --out    Where to write the page. Default: a folder in the system temp folder.
+
+Prints JSON: the page's path, what it holds, and any warnings.`;
+
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const DESIGN_LINE = /^\s*(?:wireframes|designs)\s*:(.*)$/i;
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
+const warnings = [];
+
+function fail(message) {
+  console.error(message);
+  process.exit(2);
+}
+
+function openspec(root, args) {
+  return new Promise((done, stop) => {
+    const options = { cwd: root, maxBuffer: 1 << 26, shell: process.platform === 'win32', env: { ...process.env, NO_COLOR: '1', OPENSPEC_TELEMETRY: '0' } };
+    execFile('openspec', args, options, (err, stdout, stderr) => {
+      if (err?.code === 'ENOENT') return stop(new Error('The openspec command was not found. Install it with: npm install -g @fission-ai/openspec'));
+      try {
+        const json = JSON.parse(stdout);
+        if (err) throw new Error(json.status?.[0]?.message);
+        done(json);
+      } catch (e) {
+        stop(new Error(`openspec ${args.join(' ')} failed: ${err ? e.message || stderr || err.message : 'it did not print JSON'}`));
+      }
+    });
+  });
+}
+
+// Takes the design line out of a requirement's text. `ids` is null when there is no line.
+function splitDesignLine(raw) {
+  const text = [];
+  let ids = null;
+  for (const line of String(raw ?? '').split('\n')) {
+    const value = line.match(DESIGN_LINE)?.[1].trim();
+    if (value === undefined) { text.push(line); continue; }
+    ids ??= [];
+    if (/^none\.?$/i.test(value)) continue;
+    for (const part of value.split(',')) {
+      const id = part.trim().match(/^[A-Za-z0-9][A-Za-z0-9._-]*/)?.[0].replace(/\.+$/, '');
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+  }
+  return { text: text.join('\n').trim(), ids };
+}
+
+const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
+const toScenarios = (requirement) => (requirement.scenarios ?? []).map((s) => ({ name: s.name ?? '', text: s.rawText ?? '' }));
+
+function toItem(requirement, where, current) {
+  const { text, ids } = splitDesignLine(requirement.text);
+  const scenarios = toScenarios(requirement);
+  const before = current ? { text: splitDesignLine(current.text).text, scenarios: toScenarios(current) } : null;
+  return { name: requirement.name, text, scenarios, before, designs: ids, ...where };
+}
+
+// The first paragraph of a change's "Why".
+function readWhy(root, change) {
+  const path = join(root, 'openspec', 'changes', change, 'proposal.md');
+  if (!existsSync(path)) return '';
+  const why = readFileSync(path, 'utf8').split(/^##\s+Why\s*$/im)[1] ?? '';
+  return why.split(/^#/m)[0].trim().split(/\n\s*\n/)[0];
+}
+
+async function readItems(root, names) {
+  const [changes, specs] = await Promise.all([
+    openspec(root, ['list', '--json']).then((r) => (r.changes ?? []).map((c) => c.name)),
+    openspec(root, ['list', '--specs', '--json']).then((r) => (r.specs ?? []).map((s) => s.id)),
+  ]);
+  const unknown = names.filter((n) => !changes.includes(n) && !specs.includes(n));
+  if (unknown.length) throw new Error(`No change or spec named ${unknown.join(', ')}. Changes: ${changes.join(', ') || 'none'}. Specs: ${specs.join(', ') || 'none'}.`);
+  const wanted = names.length ? names : changes.length ? changes : specs;
+  const items = [];
+  const sources = {};
+  const cache = new Map();
+  const showSpec = (name) => {
+    if (!cache.has(name)) cache.set(name, openspec(root, ['show', name, '--type', 'spec', '--json']));
+    return cache.get(name);
+  };
+  for (const name of [...wanted].sort()) {
+    if (!SAFE_NAME.test(name)) { warnings.push(`${name} is skipped: its name has unusual characters.`); continue; }
+    if (changes.includes(name)) {
+      const { deltas = [] } = await openspec(root, ['show', name, '--type', 'change', '--json']);
+      sources[name] = readWhy(root, name);
+      for (const d of deltas) {
+        const old = d.operation === 'MODIFIED' && specs.includes(d.spec) ? (await showSpec(d.spec)).requirements ?? [] : [];
+        const where = { spec: d.spec, change: name, operation: d.operation, file: `openspec/changes/${name}/specs/${d.spec}/spec.md` };
+        if (d.rename) items.push(toItem({ name: d.rename.to, text: `Renamed from "${d.rename.from}".` }, where));
+        else for (const r of d.requirements ?? [d.requirement]) items.push(toItem(r, where, old.find((o) => o.name === r.name)));
+      }
+    } else {
+      const { requirements = [], overview = '' } = await showSpec(name);
+      sources[name] = overview;
+      for (const r of requirements) items.push(toItem(r, { spec: name, change: null, operation: null, file: `openspec/specs/${name}/spec.md` }));
+    }
+  }
+  return { items, sources };
+}
+
+// Lists the project's designs: from designs.json, or by file name (W03-lend-a-book@phone.svg).
+function findDesigns(dir) {
+  const designs = new Map();
+  if (existsSync(join(dir, 'designs.json'))) {
+    for (const d of JSON.parse(readFileSync(join(dir, 'designs.json'), 'utf8')).designs ?? []) {
+      const variants = d.variants ?? (d.file ? [{ file: d.file }] : []);
+      designs.set(d.id, { title: d.title ?? d.id, url: d.url, files: variants.map((v) => ({ label: v.label ?? '', file: v.file, size: v.size ?? d.size })) });
+    }
+  } else if (existsSync(dir)) {
+    for (const file of readdirSync(dir).sort()) {
+      const m = file.match(/^([A-Za-z0-9][A-Za-z0-9._]*?)(?:[- ]([^@]*?))?(?:@(.+?))?\.(?:png|jpe?g|gif|webp|svg|html?)$/i);
+      if (!m) continue;
+      const d = designs.get(m[1]) ?? { title: (m[2] ?? m[1]).replace(/[-_]+/g, ' '), files: [] };
+      d.files.push({ label: m[3] ?? '', file });
+      designs.set(m[1], d);
+    }
+  }
+  return designs;
+}
+
+function embed(dir, { label, file, size }) {
+  const path = resolve(dir, file ?? '');
+  if (!existsSync(path) || !realpathSync(path).startsWith(realpathSync(dir) + sep)) throw new Error(`${file} is not in openspec/designs`);
+  const type = extname(path).toLowerCase();
+  if (/\.dc\.html$/i.test(path)) throw new Error(`${file} is a design-canvas file, which needs its own viewer; export it as HTML or an image`);
+  if (/\.html?$/.test(type)) return { label, size, html: readFileSync(path, 'utf8') };
+  if (!MIME[type]) throw new Error(`${file} is not an image or HTML file`);
+  return { label, size, src: `data:${MIME[type]};base64,${readFileSync(path).toString('base64')}` };
+}
+
+function readDesigns(root, ids) {
+  const dir = join(root, 'openspec', 'designs');
+  let found = new Map();
+  try { found = findDesigns(dir); } catch (e) { warnings.push(`openspec/designs/designs.json could not be read: ${e.message}`); }
+  const out = {};
+  for (const id of ids) {
+    const d = found.get(id);
+    if (!d) { warnings.push(`No design ${id} in openspec/designs.`); continue; }
+    const views = [];
+    for (const f of d.files) {
+      try { views.push(embed(dir, f)); } catch (e) { warnings.push(`Design ${id}: ${e.message}.`); }
+    }
+    out[id] = { title: d.title, url: /^https?:\/\//.test(d.url ?? '') ? d.url : null, views };
+  }
+  return out;
+}
+
+async function main() {
+  let args;
+  try {
+    args = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, out: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
+  } catch (e) { fail(`${e.message}\n\n${HELP}`); }
+  if (args.values.help) return console.log(HELP);
+
+  const root = resolve(args.values.root);
+  if (!existsSync(join(root, 'openspec'))) fail(`${root} has no openspec folder. Pass the project with --root.`);
+  const { items, sources } = await readItems(root, args.positionals);
+  if (!items.length) fail('There are no requirements to review.');
+  const designs = readDesigns(root, new Set(items.flatMap((i) => i.designs ?? [])));
+
+  // An answer belongs to this key, so editing the requirement or its designs asks again.
+  for (const i of items) i.key = hash([i.file, i.name, i.text, i.scenarios, i.designs, (i.designs ?? []).map((d) => designs[d])]);
+
+  const id = hash(root);
+  const data = JSON.stringify({ id, project: basename(root), sources, items, designs }).replace(/</g, '\\u003c');
+  const template = readFileSync(fileURLToPath(new URL('../assets/review.html', import.meta.url)), 'utf8');
+  const out = resolve(args.values.out ?? join(tmpdir(), `spec-review-${id}`, 'review.html'));
+  mkdirSync(join(out, '..'), { recursive: true });
+  writeFileSync(out, template.replace('"__REVIEW_DATA__"', () => data));
+  console.log(JSON.stringify({ page: out, requirements: items.length, withoutDesign: items.filter((i) => !i.designs).map((i) => i.name), warnings }, null, 2));
+}
+
+main().catch((e) => fail(e.message));

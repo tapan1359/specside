@@ -1,0 +1,7 @@
+{
+  "name": "specside",
+  "version": "0.1.0",
+  "description": "Review OpenSpec requirements beside their wireframes, then have your agent apply the answers.",
+  "license": "MIT",
+  "keywords": ["openspec", "spec-driven", "requirements", "wireframes", "review"]
+}

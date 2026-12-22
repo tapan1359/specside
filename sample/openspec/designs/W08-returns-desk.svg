@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+  <title>W08 Returns desk</title>
+  <rect width="1280" height="800" fill="#ffffff"/>
+  <rect width="1280" height="64" fill="#f2f2f4"/>
+  <text x="32" y="40" font-size="20" font-weight="600" fill="#3a3a40">Library desk</text>
+  <g font-size="15" fill="#6b6b73"><text x="880" y="40">Lend</text><text x="950" y="40" font-weight="600" fill="#3a3a40">Returns</text><text x="1040" y="40">Overdue</text><text x="1130" y="40">Members</text></g>
+  <text x="32" y="120" font-size="24" font-weight="600" fill="#3a3a40">Returns</text>
+  <rect x="32" y="144" width="720" height="48" rx="8" fill="#ffffff" stroke="#c4c4c8"/>
+  <text x="52" y="174" font-size="16" fill="#8a8a92">Scan or type the book's barcode</text>
+  <rect x="768" y="144" width="140" height="48" rx="8" fill="#55555c"/>
+  <text x="838" y="174" font-size="15" fill="#ffffff" text-anchor="middle">Mark returned</text>
+  <text x="32" y="244" font-size="13" font-weight="600" fill="#6b6b73">RETURNED TODAY</text>
+  <g font-size="14" fill="#3a3a40">
+    <rect x="32" y="260" width="876" height="64" rx="8" fill="#fafafa" stroke="#c4c4c8"/>
+    <text x="52" y="288" font-weight="600">Bread for Beginners</text>
+    <text x="52" y="310" fill="#6b6b73">From Sam Whitlow · back on the shelf · 22 days late</text>
+    <rect x="32" y="336" width="876" height="64" rx="8" fill="#fafafa" stroke="#c4c4c8"/>
+    <text x="52" y="364" font-weight="600">The Quiet Harbor</text>
+    <text x="52" y="386" fill="#6b6b73">From Jonah Marsh · back on the shelf · on time</text>
+  </g>
+</svg>

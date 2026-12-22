@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+  <title>W04 Find a member</title>
+  <rect width="1280" height="800" fill="#ffffff"/>
+  <rect width="1280" height="64" fill="#f2f2f4"/>
+  <text x="32" y="40" font-size="20" font-weight="600" fill="#3a3a40">Library desk</text>
+  <g font-size="15" fill="#6b6b73"><text x="880" y="40">Lend</text><text x="950" y="40">Returns</text><text x="1040" y="40">Overdue</text><text x="1130" y="40" font-weight="600" fill="#3a3a40">Members</text></g>
+  <text x="32" y="120" font-size="24" font-weight="600" fill="#3a3a40">Find a member</text>
+  <rect x="32" y="144" width="720" height="48" rx="8" fill="#ffffff" stroke="#c4c4c8"/>
+  <text x="52" y="174" font-size="16" fill="#3a3a40">Marsh</text>
+  <text x="772" y="174" font-size="14" fill="#8a8a92">Card number or name</text>
+  <!-- Results -->
+  <g font-size="14" fill="#3a3a40">
+    <rect x="32" y="220" width="1216" height="40" fill="#f2f2f4"/>
+    <g font-size="13" font-weight="600" fill="#6b6b73">
+      <text x="48" y="245">Name</text><text x="360" y="245">Card number</text><text x="560" y="245">Books on loan</text><text x="760" y="245">Card expires</text>
+    </g>
+    <text x="48" y="292" font-weight="600">Jonah Marsh</text><text x="360" y="292">0042 1187</text><text x="560" y="292">2</text><text x="760" y="292">30 Jun 2027</text>
+    <rect x="1040" y="272" width="88" height="32" rx="6" fill="#55555c"/><text x="1084" y="293" fill="#ffffff" text-anchor="middle">Choose</text>
+    <line x1="32" y1="316" x2="1248" y2="316" stroke="#e2e2e5"/>
+    <text x="48" y="348" font-weight="600">Ruth Marsh</text><text x="360" y="348">0042 0931</text><text x="560" y="348">0</text><text x="760" y="348">Expired 2 Nov 2026</text>
+    <rect x="1040" y="328" width="88" height="32" rx="6" fill="#ffffff" stroke="#8a8a92"/><text x="1084" y="349" text-anchor="middle">Renew</text>
+    <line x1="32" y1="372" x2="1248" y2="372" stroke="#e2e2e5"/>
+  </g>
+  <!-- Selected member panel -->
+  <rect x="32" y="420" width="1216" height="300" rx="8" fill="#fafafa" stroke="#c4c4c8"/>
+  <text x="56" y="460" font-size="18" font-weight="600" fill="#3a3a40">Jonah Marsh</text>
+  <text x="56" y="486" font-size="14" fill="#6b6b73">Card 0042 1187 · member since March 2024</text>
+  <text x="56" y="528" font-size="13" font-weight="600" fill="#6b6b73">ON LOAN</text>
+  <g font-size="14" fill="#3a3a40">
+    <text x="56" y="556">The Quiet Harbor · due 21 Jan</text>
+    <text x="56" y="582">Maps of Small Towns · due 28 Jan</text>
+  </g>
+  <rect x="56" y="640" width="160" height="44" rx="8" fill="#55555c"/><text x="136" y="668" font-size="15" fill="#ffffff" text-anchor="middle">Lend to Jonah</text>
+  <rect x="1040" y="640" width="184" height="44" rx="8" fill="#ffffff" stroke="#8a8a92"/><text x="1132" y="668" font-size="15" fill="#3a3a40" text-anchor="middle">Close membership</text>
+  <text x="1224" y="708" font-size="12" fill="#8a8a92" text-anchor="end">Only when nothing is on loan</text>
+</svg>

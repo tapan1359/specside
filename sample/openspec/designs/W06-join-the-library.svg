@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+  <title>W06 Join the library</title>
+  <rect width="390" height="844" fill="#ffffff"/>
+  <rect width="390" height="64" fill="#f2f2f4"/>
+  <text x="20" y="40" font-size="18" font-weight="600" fill="#3a3a40">Neighborhood Library</text>
+  <text x="20" y="112" font-size="24" font-weight="600" fill="#3a3a40">Join the library</text>
+  <text x="20" y="140" font-size="14" fill="#6b6b73">It is free. You get your card number at once.</text>
+  <g font-size="14" fill="#3a3a40">
+    <text x="20" y="188">Full name</text>
+    <rect x="20" y="198" width="350" height="44" rx="8" fill="#ffffff" stroke="#c4c4c8"/>
+    <text x="20" y="276">Email</text>
+    <rect x="20" y="286" width="350" height="44" rx="8" fill="#ffffff" stroke="#8a8a92" stroke-width="2"/>
+    <text x="36" y="313" fill="#3a3a40">ruth@example.org</text>
+    <text x="20" y="352" font-size="13" fill="#55555c">This email is already in use. Find my card</text>
+    <text x="20" y="396">Home address</text>
+    <rect x="20" y="406" width="350" height="88" rx="8" fill="#ffffff" stroke="#c4c4c8"/>
+    <text x="20" y="522" font-size="13" fill="#6b6b73">We use your address only to check you live nearby.</text>
+  </g>
+  <rect x="20" y="560" width="350" height="52" rx="8" fill="#55555c"/>
+  <text x="195" y="592" font-size="16" font-weight="600" fill="#ffffff" text-anchor="middle">Join</text>
+  <!-- Next screen hint -->
+  <rect x="20" y="660" width="350" height="96" rx="8" fill="none" stroke="#c4c4c8" stroke-dasharray="6 4"/>
+  <text x="195" y="700" font-size="14" fill="#6b6b73" text-anchor="middle">After joining: "Welcome. Your card number</text>
+  <text x="195" y="722" font-size="14" fill="#6b6b73" text-anchor="middle">is 0042 1203." Then the member card.</text>
+</svg>

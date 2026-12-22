@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review specs"
+  short_description: "Review OpenSpec requirements beside their wireframes"
+  default_prompt: "Use $review-specs to review this project's OpenSpec changes."

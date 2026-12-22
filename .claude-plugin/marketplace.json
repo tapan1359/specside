@@ -1,0 +1,11 @@
+{
+  "name": "specside",
+  "owner": { "name": "Tapan Parmar" },
+  "plugins": [
+    {
+      "name": "specside",
+      "source": "./",
+      "description": "Review OpenSpec requirements beside their wireframes, then have your agent apply the answers."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "designs": [
+    { "id": "W01", "title": "Book list", "group": "Catalog", "variants": [
+        { "label": "Phone", "file": "W01-book-list@phone.svg", "size": [390, 844] },
+        { "label": "Desktop", "file": "W01-book-list@desktop.svg", "size": [1280, 800] } ] },
+    { "id": "W02", "title": "Book details", "group": "Catalog", "file": "W02-book-details.svg", "size": [390, 844] },
+    { "id": "W03", "title": "Lend a book", "group": "Lending", "file": "W03-lend-a-book.html", "size": [1280, 800] },
+    { "id": "W04", "title": "Find a member", "group": "Lending", "file": "W04-find-a-member.svg", "size": [1280, 800] },
+    { "id": "W05", "title": "Overdue loans", "group": "Lending", "file": "W05-overdue-loans.svg", "size": [1280, 800] },
+    { "id": "W06", "title": "Join the library", "group": "Members", "file": "W06-join-the-library.svg", "size": [390, 844] },
+    { "id": "W07", "title": "Member card", "group": "Members", "url": "https://example.com/designs/member-card" },
+    { "id": "W08", "title": "Returns desk", "group": "Lending", "file": "W08-returns-desk.svg", "size": [1280, 800] }
+  ]
+}
