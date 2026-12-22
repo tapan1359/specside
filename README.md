@@ -1,6 +1,6 @@
-# review-specs
+# specside
 
-A skill for Claude Code and Codex. It puts each [OpenSpec](https://github.com/Fission-AI/OpenSpec) requirement beside its wireframe, asks you for OK, Change or Question, and has your agent apply the answers.
+`review-specs` is a skill for Claude Code and Codex. It puts each [OpenSpec](https://github.com/Fission-AI/OpenSpec) requirement beside its wireframe, asks you for OK, Change or Question, and has your agent apply the answers.
 
 It is an independent project, not affiliated with OpenSpec.
 
@@ -23,15 +23,17 @@ You need Node 22 or later and the `openspec` command.
 
 ## Install
 
-From a clone of this repository:
+Claude Code:
 
 ```sh
-claude plugin marketplace add ./
+claude plugin marketplace add tapan1359/specside
 claude plugin install specside@specside
 ```
 
+Codex (follows its docs, not yet tried there):
+
 ```sh
-codex plugin marketplace add ./
+codex plugin marketplace add tapan1359/specside
 codex plugin add specside@specside
 ```
 
