@@ -1,23 +1,26 @@
 #!/usr/bin/env node
 // Fills assets/review.html with a project's OpenSpec requirements and designs.
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const HELP = `Usage: node build.mjs [names...] [--root <project>] [--out <file>]
+const HELP = `Usage: node build.mjs [names...] [--root <project>] [--wait | --out <file>]
 
 Builds a page for reviewing OpenSpec requirements beside their designs.
 
   names    Changes or specs to review. Default: every active change,
            or every current spec when there is no active change.
   --root   The OpenSpec project. Default: the current folder.
+  --wait   Serve the page on this computer until the person sends their
+           answers, then print them and stop.
   --out    Where to write the page. Default: a folder in the system temp folder.
 
-Prints JSON: the page's path, what it holds, and any warnings.`;
+Prints JSON: the page's address or path, what it holds, and any warnings.`;
 
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const DESIGN_LINE = /^\s*(?:wireframes|designs)\s*:(.*)$/i;
@@ -162,12 +165,48 @@ function readDesigns(root, ids) {
   return out;
 }
 
+// Serves the page to this computer only, and resolves with the answers the person sends.
+function serve(id, makePage, ready) {
+  const key = randomUUID();
+  const html = makePage({ key, to: process.env.CLAUDECODE ? 'Claude' : 'your agent' })
+    .replace("default-src 'none';", "default-src 'none'; connect-src 'self';");
+  // The browser keeps answers per address, so a project always gets the same port when it is free.
+  const usual = 20000 + (parseInt(id.slice(0, 8), 16) % 20000);
+  return new Promise((done, stop) => {
+    const server = createServer((req, res) => {
+      const host = `127.0.0.1:${server.address().port}`;
+      const reply = (status, body = '', type = 'text/plain') => res.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-frame-options': 'DENY' }).end(body);
+      if (req.headers.host !== host) return reply(403);
+      if (req.method === 'GET' && req.url === '/') return reply(200, html, 'text/html');
+      if (req.method !== 'POST' || req.url !== '/answers') return reply(404);
+      // Other websites, and the designs in their sandboxed frames, have another origin and no key.
+      if (req.headers.origin !== `http://${host}` || req.headers['x-review-key'] !== key) return reply(403);
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => { size += c.length; if (size > 5e6) req.destroy(); else chunks.push(c); });
+      req.on('end', () => {
+        res.on('finish', () => { server.close(); server.closeAllConnections(); done(Buffer.concat(chunks).toString('utf8')); });
+        reply(200);
+      });
+    });
+    server.on('error', (e) => {
+      if (e.code !== 'EADDRINUSE') return stop(new Error(`The page could not be served (${e.message}). Run again without --wait.`));
+      warnings.push('This project\'s usual address is in use, probably by an earlier review that is still waiting. Answers given there do not show here.');
+      server.listen(0, '127.0.0.1');
+    });
+    server.on('listening', () => ready(`http://127.0.0.1:${server.address().port}/`));
+    server.listen(usual, '127.0.0.1');
+    setTimeout(() => stop(new Error('No answers came in 24 hours, so this stopped waiting. The answers are still in the browser: run it again.')), 864e5).unref();
+  });
+}
+
 async function main() {
   let args;
   try {
-    args = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, out: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
+    args = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, out: { type: 'string' }, wait: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   } catch (e) { fail(`${e.message}\n\n${HELP}`); }
   if (args.values.help) return console.log(HELP);
+  if (args.values.wait && args.values.out) fail('Use --wait or --out, not both.');
 
   const root = resolve(args.values.root);
   if (!existsSync(join(root, 'openspec'))) fail(`${root} has no openspec folder. Pass the project with --root.`);
@@ -179,12 +218,17 @@ async function main() {
   for (const i of items) i.key = hash([i.file, i.name, i.text, i.scenarios, i.designs, (i.designs ?? []).map((d) => designs[d])]);
 
   const id = hash(root);
-  const data = JSON.stringify({ id, project: basename(root), sources, items, designs }).replace(/</g, '\\u003c');
   const template = readFileSync(fileURLToPath(new URL('../assets/review.html', import.meta.url)), 'utf8');
+  const makePage = (send) => {
+    const data = JSON.stringify({ id, project: basename(root), sources, items, designs, send }).replace(/</g, '\\u003c');
+    return template.replace('"__REVIEW_DATA__"', () => data);
+  };
+  const report = (page) => console.log(JSON.stringify({ page, requirements: items.length, withoutDesign: items.filter((i) => !i.designs).map((i) => i.name), warnings }, null, 2));
+  if (args.values.wait) return console.log(`\n${await serve(id, makePage, report)}`);
   const out = resolve(args.values.out ?? join(tmpdir(), `spec-review-${id}`, 'review.html'));
   mkdirSync(join(out, '..'), { recursive: true });
-  writeFileSync(out, template.replace('"__REVIEW_DATA__"', () => data));
-  console.log(JSON.stringify({ page: out, requirements: items.length, withoutDesign: items.filter((i) => !i.designs).map((i) => i.name), warnings }, null, 2));
+  writeFileSync(out, makePage());
+  report(out);
 }
 
 main().catch((e) => fail(e.message));

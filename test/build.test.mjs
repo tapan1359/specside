@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -101,6 +102,43 @@ test('without a register, designs are found by file name', async () => {
   const { designs } = (await build(root)).data;
   assert.equal(designs.W03.title, 'lend a book');
   assert.deepEqual(designs.W01.views.map((v) => v.label), ['desktop', 'phone']);
+});
+
+test('with --wait, only the page itself can send answers, and sending ends the wait', async () => {
+  const start = async (root) => {
+    const child = spawn('node', [script, '--root', root, '--wait']);
+    const s = { child, out: '', ended: new Promise((r) => child.on('close', r)) };
+    child.stdout.on('data', (d) => { s.out += d; });
+    while (!/^}$/m.test(s.out)) { assert.equal(child.exitCode, null); await new Promise((r) => setTimeout(r, 20)); }
+    s.report = JSON.parse(s.out);
+    return s;
+  };
+  const call = (url, method, headers, body) => new Promise((done, stop) => {
+    const req = request(url, { method, headers }, async (res) => { let text = ''; for await (const c of res) text += c; done({ status: res.statusCode, text }); });
+    req.on('error', stop).end(body);
+  });
+  const root = project();
+  const a = await start(root);
+  const url = a.report.page;
+  const { key } = JSON.parse((await call(url, 'GET')).text.match(/^const DATA = (.*);$/m)[1]).send;
+  const origin = url.slice(0, -1), send = (headers) => call(`${url}answers`, 'POST', headers, '# Spec review: é');
+  assert.equal((await call(url, 'GET', { host: 'evil.example' })).status, 403);
+  assert.equal((await send({ origin: 'null', 'x-review-key': key })).status, 403);
+  assert.equal((await send({ origin: 'https://evil.example', 'x-review-key': key })).status, 403);
+  assert.equal((await send({ origin, 'x-review-key': 'guess' })).status, 403);
+  assert.equal(a.child.exitCode, null);
+
+  const b = await start(root);
+  assert.notEqual(b.report.page, url);
+  assert.match(b.report.warnings.at(-1), /usual address is in use/);
+  b.child.kill();
+
+  assert.equal((await send({ origin, 'x-review-key': key })).status, 200);
+  assert.equal(await a.ended, 0);
+  assert.match(a.out, /}\n\n# Spec review: é\n$/);
+  const again = await start(root);
+  assert.equal(again.report.page, url);
+  again.child.kill();
 });
 
 test('a folder that is not an OpenSpec project is refused', async () => {

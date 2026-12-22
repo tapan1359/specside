@@ -15,9 +15,11 @@ In an OpenSpec project, ask your agent to "review the specs", or name the skill:
 
 1. A page opens with why each change exists and every requirement with its screen.
 2. You answer each requirement. For a changed one, the page marks what is different from the current spec.
-3. Press **Copy answers** and paste them into the chat. The agent edits the specs and designs, and answers your questions.
+3. Press **Send**. The agent, which was waiting in the chat, edits the specs and designs, and answers your questions.
 
-Answers stay in your browser, so you can stop and come back. When a requirement or its design is edited, only that one asks again.
+If the agent is no longer waiting, the page copies the answers for you to paste into the chat.
+
+Answers stay in your browser, so you can stop and come back: ask for the review again and it opens with them. When a requirement or its design is edited, only that one asks again.
 
 You need Node 22 or later and the `openspec` command.
 
@@ -57,8 +59,8 @@ Keep the designs in `openspec/designs/`, as images or HTML, named by id: `W03-le
 ## What is in it
 
 - [SKILL.md](skills/review-specs/SKILL.md): the instructions.
-- [build.mjs](skills/review-specs/scripts/build.mjs): reads the specs through `openspec` and fills the page. No dependencies.
-- [review.html](skills/review-specs/assets/review.html): the page. It has no network access, and HTML designs run in a sandboxed frame.
+- [build.mjs](skills/review-specs/scripts/build.mjs): reads the specs through `openspec` and fills the page. With `--wait` it serves the page on `127.0.0.1` until you press Send. No dependencies.
+- [review.html](skills/review-specs/assets/review.html): the page. It can reach nothing but that local address, and HTML designs run in a sandboxed frame.
 
 Try it on the sample library: `node skills/review-specs/scripts/build.mjs --root sample`, then open the page it prints. Run the tests with `npm test`.
 

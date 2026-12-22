@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<!-- Nothing on this page, designs included, can reach the network. -->
+<!-- Nothing on this page, designs included, can reach the network. build.mjs --wait lets it reach its own server, to send the answers. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">
 <title>Spec review</title>
 <style>
@@ -146,6 +146,7 @@ del { background: var(--del-tint); color: var(--del); border-radius: .2rem; padd
 dialog { margin: auto; width: min(44rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); border: 0; border-radius: .75rem; padding: 1.5rem; background: var(--paper); color: var(--ink); box-shadow: var(--shadow); }
 dialog::backdrop { background: #0e111680; }
 dialog h2 { font-size: 1.25rem; }
+dialog .btns { display: flex; flex-wrap: wrap; gap: .5rem; }
 dialog pre { margin: 1rem 0; padding: 1rem; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--canvas); border-radius: .5rem; font: .875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
 @media (max-width: 60rem) {
@@ -364,7 +365,7 @@ function go(item) { location.hash = item ? item.key : ''; }
 
 function bar(item) {
   const count = answered().length;
-  const copy = h('button', { type: 'button', class: `btn${count === items.length ? ' main' : ''}`, disabled: !count, onclick: copyAnswers }, 'Copy answers');
+  const copy = h('button', { type: 'button', class: `btn${count === items.length ? ' main' : ''}`, disabled: !count, onclick: () => (canSend ? sendAnswers() : copyAnswers()) }, canSend ? `Send to ${DATA.send.to}` : 'Copy answers');
   if (!item) return $('#bar').replaceChildren(h('div', { class: 'where' }, h('span', null, 'Spec review'), h('span', { class: 'soft word' }, words(DATA.project))), h('span', { class: 'soft end' }, `${count} of ${items.length} answered`), copy);
   $('#bar').replaceChildren(
     h('div', { class: 'where' }, h('button', { type: 'button', class: 'btn', 'aria-label': 'All requirements', onclick: () => go() }, icon('list'), h('span', { class: 'word' }, 'All')), h('span', null, words(sourceOf(item))), h('span', { class: 'soft' }, `${group(item).indexOf(item) + 1} of ${group(item).length}`)),
@@ -478,22 +479,44 @@ function asText() {
   return `${out.join('\n')}\n`;
 }
 
-async function copyAnswers() {
+// Sending works once, while the agent waits. After that, or if it stopped waiting, answers are copied.
+let canSend = !!DATA.send;
+const button = (label, onclick, main) => h('button', { type: 'button', class: main ? 'btn main' : 'btn', onclick }, label);
+function tell(heading, text, ...buttons) {
+  const box = $('#copy');
+  box.replaceChildren(h('h2', { id: 'copy-title' }, heading), h('pre', { tabindex: 0 }, text), h('div', { class: 'btns' }, buttons));
+  if (!box.open) box.showModal();
+  return box;
+}
+
+function sendAnswers() {
+  const left = items.length - answered().length;
+  if (!left) return deliver();
+  tell(`${left} ${left === 1 ? 'requirement has' : 'requirements have'} no answer yet`, asText(), button(`Send to ${DATA.send.to} anyway`, deliver, true), button('Keep reviewing', () => $('#copy').close()));
+}
+
+async function deliver() {
+  if (!canSend) return;
+  canSend = false;
+  const text = asText();
+  let sent = false;
+  try { sent = (await fetch('/answers', { method: 'POST', headers: { 'x-review-key': DATA.send.key }, body: text })).ok; } catch { /* nobody is waiting any more */ }
+  bar(page.item);
+  if (!sent) return copyAnswers('The chat is no longer waiting. ');
+  tell('Sent. Go back to the chat.', text, button('Done', () => $('#copy').close(), true), button('Copy answers', () => copyAnswers()));
+}
+
+async function copyAnswers(why = '') {
   const text = asText();
   let copied = true;
   try { await navigator.clipboard.writeText(text); } catch { copied = false; }
-  const pre = h('pre', { tabindex: 0 }, text);
-  const box = $('#copy');
-  const head = h('h2', { id: 'copy-title' });
-  box.replaceChildren(head, pre,
-    h('button', { type: 'button', class: 'btn main', onclick: () => box.close() }, 'Done'));
-  box.showModal();
+  const box = tell('', text, button('Done', () => $('#copy').close(), true));
   if (!copied) {
     // Some built-in browsers have no clipboard API. Failing this too, the text is left selected.
-    getSelection().selectAllChildren(pre);
+    getSelection().selectAllChildren(box.querySelector('pre'));
     try { copied = document.execCommand('copy'); } catch { /* the person copies it */ }
   }
-  head.textContent = copied ? 'Copied. Paste it into the chat.' : 'Copy this text and paste it into the chat.';
+  $('#copy-title').textContent = why + (copied ? 'Copied. Paste it into the chat.' : 'Copy this text and paste it into the chat.');
 }
 
 let page;
