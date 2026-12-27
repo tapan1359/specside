@@ -27,7 +27,7 @@
       <text x="84" y="20" font-weight="600">A Field Guide to Puddles</text>
       <text x="84" y="40" font-size="13" fill="#6b6b73">Tomas Ferreira</text>
       <rect x="84" y="50" width="158" height="20" rx="10" fill="#ffffff" stroke="#8a8a92" stroke-dasharray="3 2"/>
-      <text x="94" y="64" font-size="12">On loan until 14 Jan</text>
+      <text x="94" y="64" font-size="12">On loan until 17 Dec</text>
       <line x1="20" y1="84" x2="370" y2="84" stroke="#e2e2e5"/>
     </g>
     <g transform="translate(0,376)">
@@ -45,7 +45,7 @@
       <text x="84" y="20" font-weight="600">The Quiet Harbor</text>
       <text x="84" y="40" font-size="13" fill="#6b6b73">Ada Marsh</text>
       <rect x="84" y="50" width="158" height="20" rx="10" fill="#ffffff" stroke="#8a8a92" stroke-dasharray="3 2"/>
-      <text x="94" y="64" font-size="12">On loan until 21 Jan</text>
+      <text x="94" y="64" font-size="12">On loan until 29 Dec</text>
     </g>
   </g>
   <!-- Bottom navigation -->

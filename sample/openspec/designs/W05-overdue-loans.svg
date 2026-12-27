@@ -11,13 +11,13 @@
     <g font-size="13" font-weight="600" fill="#6b6b73">
       <text x="48" y="197">Book</text><text x="448" y="197">Member</text><text x="728" y="197">Due</text><text x="888" y="197">Days overdue</text>
     </g>
-    <text x="48" y="244" font-weight="600">Bread for Beginners</text><text x="448" y="244">Sam Whitlow · 0042 0377</text><text x="728" y="244">18 Nov</text><text x="888" y="244">22</text>
+    <text x="48" y="244" font-weight="600">The Beekeeper's Year</text><text x="448" y="244">Sam Whitlow · 0042 0377</text><text x="728" y="244">18 Nov</text><text x="888" y="244">22</text>
     <line x1="32" y1="262" x2="1248" y2="262" stroke="#e2e2e5"/>
-    <text x="48" y="294" font-weight="600">The Long Way Home</text><text x="448" y="294">Ines Duarte · 0042 0815</text><text x="728" y="294">29 Nov</text><text x="888" y="294">11</text>
+    <text x="48" y="294" font-weight="600">Small Boats</text><text x="448" y="294">Ines Duarte · 0042 0815</text><text x="728" y="294">29 Nov</text><text x="888" y="294">11</text>
     <line x1="32" y1="312" x2="1248" y2="312" stroke="#e2e2e5"/>
-    <text x="48" y="344" font-weight="600">Maps of Small Towns</text><text x="448" y="344">Ruth Marsh · 0042 0931</text><text x="728" y="344">3 Dec</text><text x="888" y="344">7</text>
+    <text x="48" y="344" font-weight="600">Knots for Every Day</text><text x="448" y="344">Leo Brandt · 0042 0764</text><text x="728" y="344">3 Dec</text><text x="888" y="344">7</text>
     <line x1="32" y1="362" x2="1248" y2="362" stroke="#e2e2e5"/>
-    <text x="48" y="394" font-weight="600">A Field Guide to Puddles</text><text x="448" y="394">Kofi Mensah · 0042 1020</text><text x="728" y="394">8 Dec</text><text x="888" y="394">2</text>
+    <text x="48" y="394" font-weight="600">Salt and Cedar</text><text x="448" y="394">Kofi Mensah · 0042 1020</text><text x="728" y="394">8 Dec</text><text x="888" y="394">2</text>
     <line x1="32" y1="412" x2="1248" y2="412" stroke="#e2e2e5"/>
   </g>
   <rect x="32" y="460" width="1216" height="80" rx="8" fill="none" stroke="#c4c4c8" stroke-dasharray="6 4"/>

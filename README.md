@@ -4,6 +4,8 @@
 
 It is an independent project, not affiliated with OpenSpec.
 
+![A changed requirement on the left, with what is new and removed marked, and its phone wireframe on the right](docs/review.png)
+
 ## Use it
 
 In an OpenSpec project, ask your agent to "review the specs", or name the skill:
@@ -11,7 +13,7 @@ In an OpenSpec project, ask your agent to "review the specs", or name the skill:
 | | |
 | --- | --- |
 | Claude Code | `/specside:review-specs [change or spec names]` |
-| Codex | `$review-specs [change or spec names]` |
+| Codex | `$specside:review-specs [change or spec names]` |
 
 1. A page opens with why each change exists and every requirement with its screen.
 2. You answer each requirement. For a changed one, the page marks what is different from the current spec.
@@ -21,7 +23,7 @@ If the agent is no longer waiting, the page copies the answers for you to paste 
 
 Answers stay in your browser, so you can stop and come back: ask for the review again and it opens with them. When a requirement or its design is edited, only that one asks again.
 
-You need Node 22 or later and the `openspec` command.
+You need Node 22.20 or later and the [`openspec`](https://github.com/Fission-AI/OpenSpec) command: `npm install -g @fission-ai/openspec`.
 
 ## Install
 
@@ -39,7 +41,7 @@ codex plugin marketplace add tapan1359/specside
 codex plugin add specside@specside
 ```
 
-Or copy `skills/review-specs` into `~/.claude/skills/` or `~/.agents/skills/`.
+Or copy `skills/review-specs` into `~/.claude/skills/` or `~/.agents/skills/`. The skill is then `/review-specs` or `$review-specs`.
 
 ## Link requirements to designs
 
@@ -62,6 +64,25 @@ Keep the designs in `openspec/designs/`, as images or HTML, named by id: `W03-le
 - [build.mjs](skills/review-specs/scripts/build.mjs): reads the specs through `openspec` and fills the page. With `--wait` it serves the page on `127.0.0.1` until you press Send. No dependencies.
 - [review.html](skills/review-specs/assets/review.html): the page. It can reach nothing but that local address, and HTML designs run in a sandboxed frame.
 
-Try it on the sample library: `node skills/review-specs/scripts/build.mjs --root sample`, then open the page it prints. Run the tests with `npm test`.
+## Try the sample
 
-MIT license.
+The sample is an invented neighborhood library with two changes, nine requirements and eight designs:
+
+```sh
+git clone https://github.com/tapan1359/specside
+cd specside
+node skills/review-specs/scripts/build.mjs --root sample
+```
+
+Open the page it prints. Some things are left for you to find:
+
+- "List the books" drops a rule from the current spec, and its screen does not say when the library opens.
+- "Take a book back" has no design linked, though W08 Returns desk fits it.
+- "Show a member card" links to a design kept elsewhere.
+- "Welcome a new member" names a design, W12, that does not exist.
+
+## Contribute
+
+Issues and pull requests are welcome. Run `npm test` first; it needs the `openspec` command too.
+
+[MIT license](LICENSE).

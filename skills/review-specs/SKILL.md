@@ -2,7 +2,7 @@
 name: review-specs
 description: Review OpenSpec requirements beside their wireframes on a local page, then apply the person's answers. Use when someone wants to review, check or sign off OpenSpec changes or specs with their designs, or pastes a "Spec review" into the chat.
 license: MIT
-compatibility: Needs Node 22 or later and the openspec command.
+compatibility: Needs Node 22.20 or later and the openspec command.
 allowed-tools: Bash(node *review-specs/scripts/build.mjs *)
 ---
 

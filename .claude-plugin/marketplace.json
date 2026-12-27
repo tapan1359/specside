@@ -1,5 +1,6 @@
 {
   "name": "specside",
+  "description": "Review OpenSpec requirements beside their wireframes.",
   "owner": { "name": "Tapan Parmar" },
   "plugins": [
     {

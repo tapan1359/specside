@@ -2,6 +2,8 @@
   "name": "specside",
   "version": "0.1.0",
   "description": "Review OpenSpec requirements beside their wireframes, then have your agent apply the answers.",
+  "author": { "name": "Tapan Parmar" },
+  "repository": "https://github.com/tapan1359/specside",
   "license": "MIT",
   "keywords": ["openspec", "spec-driven", "requirements", "wireframes", "review"]
 }

@@ -12,10 +12,10 @@
   <text x="32" y="244" font-size="13" font-weight="600" fill="#6b6b73">RETURNED TODAY</text>
   <g font-size="14" fill="#3a3a40">
     <rect x="32" y="260" width="876" height="64" rx="8" fill="#fafafa" stroke="#c4c4c8"/>
-    <text x="52" y="288" font-weight="600">Bread for Beginners</text>
+    <text x="52" y="288" font-weight="600">The Beekeeper's Year</text>
     <text x="52" y="310" fill="#6b6b73">From Sam Whitlow · back on the shelf · 22 days late</text>
     <rect x="32" y="336" width="876" height="64" rx="8" fill="#fafafa" stroke="#c4c4c8"/>
-    <text x="52" y="364" font-weight="600">The Quiet Harbor</text>
+    <text x="52" y="364" font-weight="600">Maps of Small Towns</text>
     <text x="52" y="386" fill="#6b6b73">From Jonah Marsh · back on the shelf · on time</text>
   </g>
 </svg>
