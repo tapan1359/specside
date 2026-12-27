@@ -45,7 +45,11 @@ Or copy `skills/review-specs` into `~/.claude/skills/` or `~/.agents/skills/`. T
 
 ## Link requirements to designs
 
-Name the designs in the requirement, before its first scenario:
+Ask your agent to "match our wireframes to the specs", and say where they are. It looks at each one, shows you which requirement it fits, and after your OK copies it into `openspec/designs/` and links it. A review offers this by itself when requirements have no design and it finds wireframes that could fit.
+
+Wireframes can come from anywhere that gives you an image or an HTML file: Figma, Penpot, Excalidraw, a screenshot, a photo of a whiteboard. Your agent can export them if it has a connector to that tool; otherwise export them yourself. They are copied, not linked, so the page works offline and a requirement asks again when its wireframe changes. When the original changes, export it again over the same file.
+
+To link by hand, name the designs in the requirement, before its first scenario:
 
 ```markdown
 ### Requirement: Lend a book to a member
@@ -56,7 +60,7 @@ Wireframes: W03 Lend a book, W04 Find a member
 
 Write `Wireframes: none` when no screen is needed. `openspec validate --strict` accepts the line.
 
-Keep the designs in `openspec/designs/`, as images or HTML, named by id: `W03-lend-a-book.html`, `W01-book-list@phone.svg`. HTML must be self-contained. To set sizes or link to designs elsewhere, add a `designs.json`, as [the sample](sample/openspec/designs/designs.json) does.
+Keep the designs in `openspec/designs/`, as PNG, JPEG, GIF, WebP, SVG or HTML, named by id: `W03-lend-a-book.html`, `W01-book-list@phone.svg`. HTML must be self-contained. To set sizes or link to a design you can't export, add a `designs.json`, as [the sample](sample/openspec/designs/designs.json) does. Designs that are not in it are still found by name.
 
 ## What is in it
 
@@ -77,7 +81,7 @@ node skills/review-specs/scripts/build.mjs --root sample
 Open the page it prints. Some things are left for you to find:
 
 - "List the books" drops a rule from the current spec, and its screen does not say when the library opens.
-- "Take a book back" has no design linked, though W08 Returns desk fits it.
+- "Take a book back" has no design linked, though W08 Returns desk fits it. The command lists W08 under `unusedDesigns`.
 - "Show a member card" links to a design kept elsewhere.
 - "Welcome a new member" names a design, W12, that does not exist.
 
