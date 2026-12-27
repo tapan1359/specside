@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { describe, test } from 'node:test';
+import { delimiter, join } from 'node:path';
+import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -15,18 +15,41 @@ function project() {
   cpSync(join(repo, 'sample'), root, { recursive: true });
   return root;
 }
-const run = (root, ...args) => new Promise((done) => {
-  execFile('node', [script, '--root', root, '--out', join(root, 'page.html'), ...args], (err, stdout, stderr) => done({ status: err?.code ?? 0, stdout, stderr }));
+const run = (root, ...args) => runWith(process.env, root, ...args);
+const runWith = (env, root, ...args) => new Promise((done) => {
+  execFile('node', [script, '--root', root, '--out', join(root, 'page.html'), ...args], { env }, (err, stdout, stderr) => done({ status: err?.code ?? 0, stdout, stderr }));
 });
 async function build(root, ...args) {
   const { status, stdout, stderr } = await run(root, ...args);
   assert.equal(status, 0, stderr);
   const page = readFileSync(join(root, 'page.html'), 'utf8');
-  return { report: JSON.parse(stdout), page, data: JSON.parse(page.match(/^const DATA = (.*);$/m)[1]) };
+  return { report: JSON.parse(stdout), ...parse(page) };
 }
+const call = (url, method, headers, body) => new Promise((done, stop) => {
+  const req = request(url, { method, headers }, async (res) => { let text = ''; for await (const c of res) text += c; done({ status: res.statusCode, text }); });
+  req.on('error', stop).end(body);
+});
+const waiting = new Set();
+after(() => { for (const child of waiting) child.kill(); });
+// Starts a waiting review. `page()` loads it as the browser would; `post()` sends as the page does.
+async function start(root, ...names) {
+  const child = spawn('node', [script, '--root', root, '--wait', ...names]);
+  waiting.add(child);
+  const s = { child, out: '', ended: new Promise((r) => child.on('close', r)) };
+  child.stdout.on('data', (d) => { s.out += d; });
+  while (!/^}$/m.test(s.out)) { assert.equal(child.exitCode, null); await new Promise((r) => setTimeout(r, 20)); }
+  s.report = JSON.parse(s.out);
+  const url = s.report.page;
+  s.page = async () => parse((await call(url, 'GET')).text);
+  const { key } = (await s.page()).data.send;
+  s.post = (path, body) => call(url + path, 'POST', { origin: url.slice(0, -1), 'x-review-key': key }, JSON.stringify(body));
+  return s;
+}
+const parse = (page) => ({ page, data: JSON.parse(page.match(/^const DATA = (.*);$/m)[1]), saved: JSON.parse(page.match(/^const SAVED = (.*);$/m)?.[1] ?? 'null') });
+const reviewFile = (root, folder) => join(root, 'openspec', folder, 'review.json');
 const named = (data, name) => data.items.find((i) => i.name.startsWith(name));
 
-describe('build.mjs', { concurrency: 4 }, () => {
+describe('build.mjs', { concurrency: 4, timeout: 60000 }, () => {
 test('every requirement of the active changes is on the page, in the spec’s words', async () => {
   const { report, data } = await build(project());
   assert.equal(data.items.length, 9);
@@ -49,6 +72,21 @@ test('a changed requirement carries its current wording', async () => {
   assert.equal(before.text, 'The catalog SHALL list every book with its title, author and whether it is on the shelf.');
   assert.notEqual(text, before.text);
   assert.equal(before.scenarios.length, 2);
+});
+
+test('changes are read at the same time, and stay in order', { skip: process.platform === 'win32' }, async () => {
+  const root = project();
+  const bin = join(root, 'bin'), log = join(root, 'log');
+  mkdirSync(bin);
+  // Stands in for openspec: notes when each command starts and ends, and runs the real one between.
+  writeFileSync(join(bin, 'openspec'), `#!/bin/sh\necho "start $2" >> '${log}'\nPATH="$REAL_PATH" openspec "$@"\necho "end $2" >> '${log}'\n`);
+  chmodSync(join(bin, 'openspec'), 0o755);
+  const { status, stderr } = await runWith({ ...process.env, REAL_PATH: process.env.PATH, PATH: bin + delimiter + process.env.PATH }, root);
+  assert.equal(status, 0, stderr);
+  const lines = readFileSync(log, 'utf8').split('\n').filter((l) => / add-/.test(l));
+  assert.deepEqual(lines.slice(0, 2).sort(), ['start add-lending', 'start add-members']);
+  const { data } = parse(readFileSync(join(root, 'page.html'), 'utf8'));
+  assert.deepEqual([...new Set(data.items.map((i) => i.change))], ['add-lending', 'add-members']);
 });
 
 test('names pick what to review, and an unknown name is refused', async () => {
@@ -129,27 +167,16 @@ test('an archived change does not count as using a design', async () => {
 });
 
 test('with --wait, only the page itself can send answers, and sending ends the wait', async () => {
-  const start = async (root) => {
-    const child = spawn('node', [script, '--root', root, '--wait']);
-    const s = { child, out: '', ended: new Promise((r) => child.on('close', r)) };
-    child.stdout.on('data', (d) => { s.out += d; });
-    while (!/^}$/m.test(s.out)) { assert.equal(child.exitCode, null); await new Promise((r) => setTimeout(r, 20)); }
-    s.report = JSON.parse(s.out);
-    return s;
-  };
-  const call = (url, method, headers, body) => new Promise((done, stop) => {
-    const req = request(url, { method, headers }, async (res) => { let text = ''; for await (const c of res) text += c; done({ status: res.statusCode, text }); });
-    req.on('error', stop).end(body);
-  });
   const root = project();
   const a = await start(root);
   const url = a.report.page;
   const { key } = JSON.parse((await call(url, 'GET')).text.match(/^const DATA = (.*);$/m)[1]).send;
-  const origin = url.slice(0, -1), send = (headers) => call(`${url}answers`, 'POST', headers, '# Spec review: é');
+  const origin = url.slice(0, -1), send = (headers, path = 'answers') => call(url + path, 'POST', headers, JSON.stringify({ text: '# Spec review: é' }));
   assert.equal((await call(url, 'GET', { host: 'evil.example' })).status, 403);
   assert.equal((await send({ origin: 'null', 'x-review-key': key })).status, 403);
   assert.equal((await send({ origin: 'https://evil.example', 'x-review-key': key })).status, 403);
   assert.equal((await send({ origin, 'x-review-key': 'guess' })).status, 403);
+  assert.equal((await send({ origin: 'null', 'x-review-key': key }, 'save')).status, 403);
   assert.equal(a.child.exitCode, null);
 
   const b = await start(root);
@@ -163,6 +190,95 @@ test('with --wait, only the page itself can send answers, and sending ends the w
   const again = await start(root);
   assert.equal(again.report.page, url);
   again.child.kill();
+});
+
+test('an answer is saved in its change, and is there when the review opens again', async () => {
+  const root = project();
+  const a = await start(root);
+  const { key } = named((await a.page()).data, 'Lend a book');
+  assert.equal((await a.post('save', { answers: { [key]: { answer: 'change', note: 'Two weeks.' } } })).status, 200);
+  assert.deepEqual(JSON.parse(readFileSync(reviewFile(root, 'changes/add-lending'), 'utf8')), {
+    answers: [{ spec: 'lending', requirement: 'Lend a book to a member (L1)', answer: 'change', note: 'Two weeks.', version: key }],
+  });
+  assert.deepEqual((await a.page()).saved, { [key]: { answer: 'change', note: 'Two weeks.' } });
+  a.child.kill();
+  assert.deepEqual((await build(root)).saved, { [key]: { answer: 'change', note: 'Two weeks.' } });
+});
+
+test('two open reviews keep each other’s answers', async () => {
+  const root = project();
+  const [a, b] = [await start(root), await start(root)];
+  const { data } = await a.page();
+  const lend = named(data, 'Lend a book').key, overdue = named(data, 'See overdue').key;
+  await a.post('save', { answers: { [lend]: { answer: 'ok', note: '' } } });
+  await b.post('save', { answers: { [overdue]: { answer: 'question', note: 'Why?' } } });
+  assert.deepEqual((await a.page()).saved, { [lend]: { answer: 'ok', note: '' }, [overdue]: { answer: 'question', note: 'Why?' } });
+  a.child.kill(); b.child.kill();
+});
+
+test('an edited requirement asks again, and its new answer replaces the old one', async () => {
+  const root = project();
+  const a = await start(root);
+  await a.post('save', { answers: { [named((await a.page()).data, 'Lend a book').key]: { answer: 'change', note: 'Two weeks.' } } });
+  a.child.kill();
+  const file = join(root, 'openspec/changes/add-lending/specs/lending/spec.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('A loan lasts three weeks.', 'A loan lasts two weeks.'));
+  const b = await start(root);
+  const { data, saved } = await b.page();
+  assert.deepEqual(saved, {});
+  await b.post('save', { answers: { [named(data, 'Lend a book').key]: { answer: 'ok', note: '' } } });
+  b.child.kill();
+  assert.deepEqual(JSON.parse(readFileSync(reviewFile(root, 'changes/add-lending'), 'utf8')).answers.map((x) => x.answer), ['ok']);
+});
+
+test('sending marks the answers sent, and changing one takes the mark away', async () => {
+  const root = project();
+  const a = await start(root);
+  const { key } = named((await a.page()).data, 'Lend a book');
+  await a.post('answers', { text: '# Spec review', answers: { [key]: { answer: 'change', note: 'Two weeks.' } } });
+  await a.ended;
+  const b = await start(root);
+  assert.deepEqual((await b.page()).saved, { [key]: { answer: 'change', note: 'Two weeks.', sent: true } });
+  await b.post('save', { answers: { [key]: { answer: 'change', note: 'Ten days.' } } });
+  assert.deepEqual((await b.page()).saved, { [key]: { answer: 'change', note: 'Ten days.' } });
+  b.child.kill();
+});
+
+test('taking an answer back removes it', async () => {
+  const root = project();
+  const a = await start(root);
+  const { key } = named((await a.page()).data, 'Lend a book');
+  await a.post('save', { answers: { [key]: { answer: 'ok', note: '' } } });
+  await a.post('save', { answers: { [key]: { answer: null, note: '' } } });
+  a.child.kill();
+  assert.deepEqual(JSON.parse(readFileSync(reviewFile(root, 'changes/add-lending'), 'utf8')).answers, []);
+});
+
+test('a review.json that cannot be read is reported and never overwritten, and sending still works', async () => {
+  const root = project();
+  const conflict = '<<<<<<< HEAD\n{ "answers": [] }\n';
+  writeFileSync(reviewFile(root, 'changes/add-lending'), conflict);
+  const a = await start(root);
+  assert.match(a.report.warnings.join('\n'), /openspec\/changes\/add-lending\/review\.json could not be read/);
+  const { data } = await a.page();
+  const lend = named(data, 'Lend a book').key, join_ = named(data, 'Join the library').key;
+  const answers = { [lend]: { answer: 'ok', note: '' }, [join_]: { answer: 'ok', note: '' } };
+  assert.deepEqual(JSON.parse((await a.post('save', { answers })).text), { saved: [join_] });
+  assert.equal((await a.post('answers', { text: '# Spec review: sent', answers })).status, 200);
+  assert.equal(await a.ended, 0);
+  assert.match(a.out, /# Spec review: sent/);
+  assert.equal(readFileSync(reviewFile(root, 'changes/add-lending'), 'utf8'), conflict);
+});
+
+test('answers about a current spec are saved beside it, and OpenSpec still accepts the project', async () => {
+  const root = project();
+  const a = await start(root, 'catalog');
+  const { key } = named((await a.page()).data, 'Search by title');
+  await a.post('save', { answers: { [key]: { answer: 'ok', note: '' }, unknown: { answer: 'ok', note: '' }, [named((await a.page()).data, 'Show one book').key]: { answer: 'hack', note: 7 } } });
+  a.child.kill();
+  assert.deepEqual(JSON.parse(readFileSync(reviewFile(root, 'specs/catalog'), 'utf8')).answers.map((x) => x.requirement), ['Search by title or author (C2)']);
+  assert.equal((await build(root, 'catalog')).report.requirements, 3);
+  await new Promise((done, stop) => { execFile('openspec', ['validate', '--all', '--strict'], { cwd: root, env: { ...process.env, OPENSPEC_TELEMETRY: '0' } }, (err, out) => (err ? stop(new Error(out)) : done())); });
 });
 
 test('a folder that is not an OpenSpec project is refused', async () => {

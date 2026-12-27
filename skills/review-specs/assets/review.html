@@ -186,18 +186,48 @@ dialog pre { margin: 1rem 0; padding: 1rem; max-height: 50vh; overflow: auto; wh
 <dialog id="copy" aria-labelledby="copy-title"></dialog>
 <script>
 'use strict';
+const SAVED = "__REVIEW_SAVED__";
 const DATA = "__REVIEW_DATA__";
 const { items, designs, sources } = DATA;
 const LABEL = { ok: 'OK', change: 'Change', question: 'Question' };
 const ASK = { change: 'What should change?', question: 'What do you want to know?' };
 const $ = (s) => document.querySelector(s);
 
-// Answers are kept by a hash of the requirement, so an edited requirement asks again.
+// Answers belong to a hash of the requirement, so an edited requirement asks again. They are saved in the
+// project as they are given. The browser holds the ones that are not saved there: when nobody is serving
+// the page any more, when it was opened as a file, or when the project's file can't be written.
 const STORE = `spec-review:${DATA.id}`;
-let answers = {};
-try { answers = JSON.parse(localStorage.getItem(STORE)) ?? {}; } catch { /* storage is off: answers last until the page closes */ }
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify(answers)); } catch { /* as above */ } };
+let unsaved = {};
+try { unsaved = JSON.parse(localStorage.getItem(STORE)) ?? {}; } catch { /* storage is off: these last until the page closes */ }
+const store = () => { try { localStorage.setItem(STORE, JSON.stringify(unsaved)); } catch { /* as above */ } };
+const answers = { ...SAVED, ...unsaved };
+
+let timer, saving;
+const post = async (path, body, options) => {
+  const res = await fetch(path, { method: 'POST', headers: { 'x-review-key': DATA.send.key }, body: JSON.stringify(body), ...options });
+  if (!res.ok) throw new Error(res.status);
+  return (await res.json()).saved;
+};
+function setAnswer(item, answer, note) {
+  answers[item.key] = unsaved[item.key] = { answer, note };
+  store();
+  clearTimeout(timer);
+  timer = setTimeout(save, 300);
+}
+async function save(options) {
+  if (!canSend || saving) return;
+  const batch = Object.fromEntries(items.filter((i) => unsaved[i.key]).map((i) => [i.key, unsaved[i.key]]));
+  if (!Object.keys(batch).length) return;
+  saving = post('/save', { answers: batch }, options).catch(() => []);
+  for (const key of await saving) if (unsaved[key] === batch[key]) delete unsaved[key];
+  saving = null;
+  store();
+  if (items.some((i) => unsaved[i.key] && unsaved[i.key] !== batch[i.key])) save();
+}
+addEventListener('pagehide', () => save({ keepalive: true }));
+
 const answered = () => items.filter((i) => answers[i.key]?.answer);
+const wasSent = (i) => !!answers[i.key].sent;
 
 function h(tag, props, ...children) {
   const el = document.createElement(tag);
@@ -367,9 +397,9 @@ const hasDesign = (item) => item.designs?.some((id) => designs[id]);
 function go(item) { location.hash = item ? item.key : ''; }
 
 function bar(item) {
-  const count = answered().length;
+  const count = answered().length, sent = answered().filter(wasSent).length;
   const copy = h('button', { type: 'button', class: `btn${count === items.length ? ' main' : ''}`, disabled: !count, onclick: () => (canSend ? sendAnswers() : copyAnswers()) }, canSend ? `Send to ${DATA.send.to}` : 'Copy answers');
-  if (!item) return $('#bar').replaceChildren(h('div', { class: 'where' }, h('span', null, 'Spec review'), h('span', { class: 'soft word' }, words(DATA.project))), h('span', { class: 'soft end' }, `${count} of ${items.length} answered`), copy);
+  if (!item) return $('#bar').replaceChildren(h('div', { class: 'where' }, h('span', null, 'Spec review'), h('span', { class: 'soft word' }, words(DATA.project))), h('span', { class: 'soft end' }, `${count} of ${items.length} answered`, sent > 0 && h('span', { class: 'word' }, sent === count ? ', all sent' : `, ${count - sent} not sent`)), copy);
   $('#bar').replaceChildren(
     h('div', { class: 'where' }, h('button', { type: 'button', class: 'btn', 'aria-label': 'All requirements', onclick: () => go() }, icon('list'), h('span', { class: 'word' }, 'All')), h('span', null, words(sourceOf(item))), h('span', { class: 'soft' }, `${group(item).indexOf(item) + 1} of ${group(item).length}`)),
     group(item).length > 1 && group(item).length <= 30 ? h('nav', { id: 'steps', 'aria-label': words(sourceOf(item)) }, group(item).map((i) => {
@@ -410,7 +440,7 @@ function overview() {
           const a = answers[i.key];
           return h('li', null, h('button', { type: 'button', class: 'row', onclick: () => go(i) }, thumb(i),
             h('span', null, h('strong', null, title(i)), tag(i), h('p', null, plain(i.text)), ASK[a?.answer] && a.note && h('p', { class: `note ${a.answer}` }, `Your note: ${a.note}`)),
-            a?.answer && h('span', { class: `verdict ${a.answer}` }, icon(a.answer), LABEL[a.answer])));
+            a?.answer && h('span', { class: `verdict ${a.answer}` }, icon(a.answer), LABEL[a.answer], a.sent && h('span', { class: 'soft' }, 'Sent'))));
         })),
       ])));
   }));
@@ -430,7 +460,7 @@ function requirement(item) {
 
   const forward = h('button', { type: 'button', class: 'btn', onclick: () => go(next) }, h('span', null, next ? `Next: ${title(next)}` : 'See all answers'), icon('next'));
   const box = h('div', { class: 'choices', role: 'group', 'aria-label': 'Your answer' });
-  const note = h('textarea', { oninput: (e) => { answers[item.key].note = e.target.value; save(); } });
+  const note = h('textarea', { oninput: (e) => setAnswer(item, answers[item.key].answer, e.target.value) });
   const mark = () => {
     const a = answers[item.key];
     for (const b of box.children) b.setAttribute('aria-pressed', String(b.dataset.answer === a?.answer));
@@ -443,8 +473,7 @@ function requirement(item) {
   };
   const choose = (answer) => {
     const same = answers[item.key]?.answer === answer;
-    answers[item.key] = { answer: same ? null : answer, note: answers[item.key]?.note ?? '' };
-    save();
+    setAnswer(item, same ? null : answer, answers[item.key]?.note ?? '');
     mark();
     if (!same && answer !== 'ok') note.focus();
   };
@@ -468,17 +497,23 @@ function requirement(item) {
 function asText() {
   const done = answered();
   const n = (a) => done.filter((i) => answers[i.key].answer === a).length;
-  const out = [`# Spec review: ${DATA.project}`, '', `${done.length} of ${items.length} answered: ${n('ok')} OK, ${n('change')} Change, ${n('question')} Question.`];
-  for (const a of ['change', 'question']) {
-    for (const i of done.filter((x) => answers[x.key].answer === a)) {
-      out.push('', `## ${LABEL[a]}: ${i.name}`, `File: ${i.file}`);
-      if (i.designs?.length) out.push(`Designs: ${i.designs.join(', ')}`);
-      out.push('', (answers[i.key].note.trim() || '(no note)').replace(/^/gm, '> '));
+  const before = done.filter((i) => wasSent(i) && ASK[answers[i.key].answer]);
+  const out = [`# Spec review: ${DATA.project}`, '', `${done.length} of ${items.length} answered: ${n('ok')} OK, ${n('change')} Change, ${n('question')} Question.${before.length ? ` ${before.length} of them ${before.length === 1 ? 'was' : 'were'} sent before.` : ''}`];
+  const detail = (level, xs) => {
+    for (const a of ['change', 'question']) {
+      for (const i of xs.filter((x) => answers[x.key].answer === a)) {
+        out.push('', `${level} ${LABEL[a]}: ${i.name}`, `File: ${i.file}`);
+        if (i.designs?.length) out.push(`Designs: ${i.designs.join(', ')}`);
+        out.push('', (answers[i.key].note.trim() || '(no note)').replace(/^/gm, '> '));
+      }
     }
-  }
+  };
+  detail('##', done.filter((i) => !wasSent(i)));
   const list = (label, xs) => xs.length && out.push('', `## ${label}`, ...xs.map((i) => `- ${i.name}`));
   list('OK', done.filter((i) => answers[i.key].answer === 'ok'));
   list('Not answered', items.filter((i) => !answers[i.key]?.answer));
+  if (before.length) out.push('', '## Sent before', 'These were in an earlier review, and their requirements have not been edited since.');
+  detail('###', before);
   return `${out.join('\n')}\n`;
 }
 
@@ -501,16 +536,26 @@ function sendAnswers() {
 async function deliver() {
   if (!canSend) return;
   canSend = false;
+  await saving;
   const text = asText();
+  const batch = Object.fromEntries(items.filter((i) => answers[i.key]?.answer || unsaved[i.key]).map((i) => [i.key, answers[i.key]]));
   let sent = false;
-  try { sent = (await fetch('/answers', { method: 'POST', headers: { 'x-review-key': DATA.send.key }, body: text })).ok; } catch { /* nobody is waiting any more */ }
-  bar(page.item);
+  try {
+    const saved = await post('/answers', { text, answers: batch });
+    sent = true;
+    for (const [key, a] of Object.entries(batch)) {
+      if (answers[key] !== a) continue;
+      if (a.answer) answers[key] = { ...a, sent: true };
+      if (saved.includes(key)) delete unsaved[key]; else unsaved[key] = answers[key];
+    }
+    store();
+  } catch { /* nobody is waiting any more */ }
+  render();
   if (!sent) return copyAnswers('The chat is no longer waiting. ');
-  tell('Sent. Go back to the chat.', text, button('Done', () => $('#copy').close(), true), button('Copy answers', () => copyAnswers()));
+  tell('Sent. Go back to the chat.', text, button('Done', () => $('#copy').close(), true), button('Copy answers', () => copyAnswers('', text)));
 }
 
-async function copyAnswers(why = '') {
-  const text = asText();
+async function copyAnswers(why = '', text = asText()) {
   let copied = true;
   try { await navigator.clipboard.writeText(text); } catch { copied = false; }
   const box = tell('', text, button('Done', () => $('#copy').close(), true));
@@ -547,6 +592,7 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') go();
 });
 render();
+save();
 </script>
 </body>
 </html>

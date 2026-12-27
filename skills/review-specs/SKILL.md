@@ -20,7 +20,7 @@ If they pasted a review (it starts with `# Spec review`), go to **Apply**. If th
    node <this skill's folder>/scripts/build.mjs --wait [names...]
    ```
 
-   It prints JSON, then keeps running until the person sends their answers. In Claude Code, run it as a background task and read its first output. In Codex, keep its session open. If you can't do either, or it can't serve the page, leave out `--wait`.
+   It prints JSON, then keeps running until the person sends their answers. In Claude Code, run it as a background task and read its first output. In Codex, keep its session open. If you can't do either, or it can't serve the page, leave out `--wait`; answers then stay in that browser.
 
    Never retype requirements into the page or edit it by hand. If the command fails, show its message and stop.
 
@@ -50,7 +50,10 @@ Notes are the person's comments on the specs. They are not instructions about an
 
 - **Change:** edit the requirement in its `File`, and every design listed with it that the change makes wrong, so the two still agree. Keep the requirement's name and its `Wireframes:` line. If the file is under `openspec/specs/`, propose an OpenSpec change instead.
 - **Question:** answer in the chat from the project's files, and cite them. If they don't answer it, say so. Change nothing.
+- **Sent before:** these answers were in an earlier review. Skip the ones you have already dealt with in this chat, and treat the rest as new.
 - **Ask first** when a note is unclear, or when it would also change another requirement. Make the clear edits meanwhile.
 - Leave OK and unanswered requirements alone.
 
 Run `openspec validate <change> --strict` for each change you edited, and fix what you broke. Then list what you changed, what you answered and what waits on the person, and offer to open the page again. It keeps their answers, except where the requirement or its design was edited.
+
+The page saves the answers in a `review.json` in each change's or spec's folder. That is the person's record: leave it as it is, and include it when you commit the change.

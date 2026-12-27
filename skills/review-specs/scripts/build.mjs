@@ -2,9 +2,9 @@
 // Fills assets/review.html with a project's OpenSpec requirements and designs.
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -17,7 +17,8 @@ Builds a page for reviewing OpenSpec requirements beside their designs.
            or every current spec when there is no active change.
   --root   The OpenSpec project. Default: the current folder.
   --wait   Serve the page on this computer until the person sends their
-           answers, then print them and stop.
+           answers, then print them and stop. Answers are saved as they
+           are given, in review.json beside the change or spec.
   --out    Where to write the page. Default: a folder in the system temp folder.
 
 Prints JSON: the page's address or path, what it holds, and any warnings.`;
@@ -32,7 +33,15 @@ function fail(message) {
   process.exit(2);
 }
 
-function openspec(root, args) {
+// Every openspec command is a process of its own, so only a few run at once.
+let free = Math.min(8, availableParallelism());
+const queue = [];
+async function openspec(root, args) {
+  if (free) free--; else await new Promise((go) => queue.push(go));
+  try { return await runOpenspec(root, args); } finally { if (queue.length) queue.shift()(); else free++; }
+}
+
+function runOpenspec(root, args) {
   return new Promise((done, stop) => {
     const options = { cwd: root, maxBuffer: 1 << 26, shell: process.platform === 'win32', env: { ...process.env, NO_COLOR: '1', OPENSPEC_TELEMETRY: '0' } };
     execFile('openspec', args, options, (err, stdout, stderr) => {
@@ -91,30 +100,29 @@ async function readItems(root, names) {
   const unknown = names.filter((n) => !changes.includes(n) && !specs.includes(n));
   if (unknown.length) throw new Error(`No change or spec named ${unknown.join(', ')}. Changes: ${changes.join(', ') || 'none'}. Specs: ${specs.join(', ') || 'none'}.`);
   const wanted = names.length ? names : changes.length ? changes : specs;
-  const items = [];
   const sources = {};
   const cache = new Map();
   const showSpec = (name) => {
     if (!cache.has(name)) cache.set(name, openspec(root, ['show', name, '--type', 'spec', '--json']));
     return cache.get(name);
   };
-  for (const name of [...wanted].sort()) {
-    if (!SAFE_NAME.test(name)) { warnings.push(`${name} is skipped: its name has unusual characters.`); continue; }
-    if (changes.includes(name)) {
-      const { deltas = [] } = await openspec(root, ['show', name, '--type', 'change', '--json']);
-      sources[name] = readWhy(root, name);
-      for (const d of deltas) {
-        const old = d.operation === 'MODIFIED' && specs.includes(d.spec) ? (await showSpec(d.spec)).requirements ?? [] : [];
-        const where = { spec: d.spec, change: name, operation: d.operation, file: `openspec/changes/${name}/specs/${d.spec}/spec.md` };
-        if (d.rename) items.push(toItem({ name: d.rename.to, text: `Renamed from "${d.rename.from}".` }, where));
-        else for (const r of d.requirements ?? [d.requirement]) items.push(toItem(r, where, old.find((o) => o.name === r.name)));
-      }
-    } else {
+  const read = async (name) => {
+    if (!changes.includes(name)) {
       const { requirements = [], overview = '' } = await showSpec(name);
       sources[name] = overview;
-      for (const r of requirements) items.push(toItem(r, { spec: name, change: null, operation: null, file: `openspec/specs/${name}/spec.md` }));
+      return requirements.map((r) => toItem(r, { spec: name, change: null, operation: null, file: `openspec/specs/${name}/spec.md` }));
     }
-  }
+    const { deltas = [] } = await openspec(root, ['show', name, '--type', 'change', '--json']);
+    sources[name] = readWhy(root, name);
+    return Promise.all(deltas.map(async (d) => {
+      const old = d.operation === 'MODIFIED' && specs.includes(d.spec) ? (await showSpec(d.spec)).requirements ?? [] : [];
+      const where = { spec: d.spec, change: name, operation: d.operation, file: `openspec/changes/${name}/specs/${d.spec}/spec.md` };
+      if (d.rename) return toItem({ name: d.rename.to, text: `Renamed from "${d.rename.from}".` }, where);
+      return (d.requirements ?? [d.requirement]).map((r) => toItem(r, where, old.find((o) => o.name === r.name)));
+    }));
+  };
+  const safe = [...wanted].sort().filter((name) => SAFE_NAME.test(name) || !warnings.push(`${name} is skipped: its name has unusual characters.`));
+  const items = (await Promise.all(safe.map(read))).flat(2);
   return { items, sources };
 }
 
@@ -182,40 +190,107 @@ function readDesigns(dir, found, ids) {
   return out;
 }
 
+// Answers are kept in review.json, in the folder of the change or spec they are about.
+function readReview(path) {
+  if (!existsSync(path)) return [];
+  const { answers } = JSON.parse(readFileSync(path, 'utf8'));
+  if (!Array.isArray(answers) || !answers.every((a) => a && typeof a === 'object')) throw new Error('it has no list of answers');
+  return answers;
+}
+
+const isAnswer = (a) => ['ok', 'change', 'question'].includes(a?.answer) && typeof a.note === 'string';
+
+function openReview(root, items) {
+  const files = Map.groupBy(items, (i) => `openspec/${i.change ? `changes/${i.change}` : `specs/${i.spec}`}/review.json`);
+  for (const file of files.keys()) {
+    try { readReview(join(root, file)); } catch (e) { warnings.push(`${file} could not be read, so its answers stay in the browser until it is fixed: ${e.message}`); }
+  }
+
+  // The files are read again each time, because another review or a git pull may have changed them.
+  function load() {
+    const out = {};
+    for (const [file, mine] of files) {
+      let list = [];
+      try { list = readReview(join(root, file)); } catch { /* reported above */ }
+      for (const i of mine) {
+        const a = list.find((x) => x.version === i.key);
+        if (isAnswer(a)) out[i.key] = { answer: a.answer, note: a.note, ...(a.sent === true && { sent: true }) };
+      }
+    }
+    return out;
+  }
+
+  // Returns the keys it saved. A file that can't be read is left alone, and the page keeps those answers.
+  function save(given, sent) {
+    const saved = [];
+    for (const [file, mine] of files) {
+      const news = mine.filter((i) => given[i.key]?.answer === null || isAnswer(given[i.key]));
+      if (!news.length) continue;
+      const path = join(root, file);
+      const keys = new Set(mine.map((i) => i.key));
+      const isAbout = (a, i) => a.spec === i.spec && a.requirement === i.name;
+      const place = (a) => mine.findIndex((i) => isAbout(a, i)) >>> 0;
+      try {
+        let list = readReview(path);
+        for (const i of news) {
+          const { answer, note, sent: before } = given[i.key];
+          // The new answer also replaces one given to an earlier wording.
+          list = list.filter((a) => a.version !== i.key && (keys.has(a.version) || !isAbout(a, i)));
+          if (answer) list.push({ spec: i.spec, requirement: i.name, answer, note, ...((sent || before === true) && { sent: true }), version: i.key });
+        }
+        list.sort((a, b) => place(a) - place(b));
+        const temp = `${path}.${process.pid}.tmp`;
+        writeFileSync(temp, `${JSON.stringify({ answers: list }, null, 2)}\n`);
+        renameSync(temp, path);
+        saved.push(...news.map((i) => i.key));
+      } catch { /* as above */ }
+    }
+    return saved;
+  }
+  return { load, save };
+}
+
 // Serves the page to this computer only, and resolves with the answers the person sends.
-function serve(id, makePage, ready) {
+function serve(id, makePage, review, ready) {
   const key = randomUUID();
   const html = makePage({ key, to: process.env.CLAUDECODE ? 'Claude' : 'your agent' })
     .replace("default-src 'none';", "default-src 'none'; connect-src 'self';");
-  // The browser keeps answers per address, so a project always gets the same port when it is free.
+  // The browser keeps unsaved answers per address, so a project always gets the same port when it is free.
   const usual = 20000 + (parseInt(id.slice(0, 8), 16) % 20000);
   return new Promise((done, stop) => {
     const server = createServer((req, res) => {
       const host = `127.0.0.1:${server.address().port}`;
       const reply = (status, body = '', type = 'text/plain') => res.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store', 'x-frame-options': 'DENY' }).end(body);
       if (req.headers.host !== host) return reply(403);
-      if (req.method === 'GET' && req.url === '/') return reply(200, html, 'text/html');
-      if (req.method !== 'POST' || req.url !== '/answers') return reply(404);
+      if (req.method === 'GET' && req.url === '/') return reply(200, addSaved(html, review), 'text/html');
+      if (req.method !== 'POST' || !['/save', '/answers'].includes(req.url)) return reply(404);
       // Other websites, and the designs in their sandboxed frames, have another origin and no key.
       if (req.headers.origin !== `http://${host}` || req.headers['x-review-key'] !== key) return reply(403);
       const chunks = [];
       let size = 0;
       req.on('data', (c) => { size += c.length; if (size > 5e6) req.destroy(); else chunks.push(c); });
       req.on('end', () => {
-        res.on('finish', () => { server.close(); server.closeAllConnections(); done(Buffer.concat(chunks).toString('utf8')); });
-        reply(200);
+        let body;
+        try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return reply(400); }
+        const sending = req.url === '/answers';
+        if (sending && typeof body?.text !== 'string') return reply(400);
+        if (sending) res.on('finish', () => { server.close(); server.closeAllConnections(); done(body.text); });
+        reply(200, JSON.stringify({ saved: review.save(body?.answers ?? {}, sending) }), 'application/json');
       });
     });
     server.on('error', (e) => {
       if (e.code !== 'EADDRINUSE') return stop(new Error(`The page could not be served (${e.message}). Run again without --wait.`));
-      warnings.push('This project\'s usual address is in use, probably by an earlier review that is still waiting. Answers given there do not show here.');
+      warnings.push('This project\'s usual address is in use, probably by an earlier review that is still waiting. Reload this page to see answers given there since.');
       server.listen(0, '127.0.0.1');
     });
     server.on('listening', () => ready(`http://127.0.0.1:${server.address().port}/`));
     server.listen(usual, '127.0.0.1');
-    setTimeout(() => stop(new Error('No answers came in 24 hours, so this stopped waiting. The answers are still in the browser: run it again.')), 864e5).unref();
+    setTimeout(() => stop(new Error('No answers came in 24 hours, so this stopped waiting. The answers given so far are saved: run it again.')), 864e5).unref();
   });
 }
+
+const inScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
+const addSaved = (page, review) => page.replace('"__REVIEW_SAVED__"', () => inScript(review.load()));
 
 async function main() {
   let args;
@@ -240,15 +315,13 @@ async function main() {
 
   const id = hash(root);
   const template = readFileSync(fileURLToPath(new URL('../assets/review.html', import.meta.url)), 'utf8');
-  const makePage = (send) => {
-    const data = JSON.stringify({ id, project: basename(root), sources, items, designs, send }).replace(/</g, '\\u003c');
-    return template.replace('"__REVIEW_DATA__"', () => data);
-  };
+  const makePage = (send) => template.replace('"__REVIEW_DATA__"', () => inScript({ id, project: basename(root), sources, items, designs, send }));
+  const review = openReview(root, items);
   const report = (page) => console.log(JSON.stringify({ page, requirements: items.length, withoutDesign: items.filter((i) => !i.designs).map((i) => i.name), unusedDesigns, warnings }, null, 2));
-  if (args.values.wait) return console.log(`\n${await serve(id, makePage, report)}`);
+  if (args.values.wait) return console.log(`\n${await serve(id, makePage, review, report)}`);
   const out = resolve(args.values.out ?? join(tmpdir(), `spec-review-${id}`, 'review.html'));
   mkdirSync(join(out, '..'), { recursive: true });
-  writeFileSync(out, makePage());
+  writeFileSync(out, addSaved(makePage(), review));
   report(out);
 }
 
