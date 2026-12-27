@@ -27,8 +27,8 @@
   <text x="56" y="486" font-size="14" fill="#6b6b73">Card 0042 1187 · member since March 2024</text>
   <text x="56" y="528" font-size="13" font-weight="600" fill="#6b6b73">ON LOAN</text>
   <g font-size="14" fill="#3a3a40">
-    <text x="56" y="556">The Quiet Harbor · due 21 Jan</text>
-    <text x="56" y="582">Maps of Small Towns · due 28 Jan</text>
+    <text x="56" y="556">The Quiet Harbor · due 29 Dec</text>
+    <text x="56" y="582">Kites and Weather · due 22 Dec</text>
   </g>
   <rect x="56" y="640" width="160" height="44" rx="8" fill="#55555c"/><text x="136" y="668" font-size="15" fill="#ffffff" text-anchor="middle">Lend to Jonah</text>
   <rect x="1040" y="640" width="184" height="44" rx="8" fill="#ffffff" stroke="#8a8a92"/><text x="1132" y="668" font-size="15" fill="#3a3a40" text-anchor="middle">Close membership</text>

@@ -1,8 +1,10 @@
 {
-  "name": "specside-skill",
+  "name": "specside",
+  "description": "Review OpenSpec requirements beside their wireframes, then have your agent apply the answers.",
   "private": true,
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=22" },
+  "repository": "github:tapan1359/specside",
+  "engines": { "node": ">=22.20" },
   "scripts": { "test": "node --test" }
 }
