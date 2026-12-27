@@ -100,8 +100,32 @@ test('without a register, designs are found by file name', async () => {
   const root = project();
   rmSync(join(root, 'openspec/designs/designs.json'));
   const { designs } = (await build(root)).data;
-  assert.equal(designs.W03.title, 'lend a book');
-  assert.deepEqual(designs.W01.views.map((v) => v.label), ['desktop', 'phone']);
+  assert.equal(designs.W03.title, 'Lend a book');
+  assert.deepEqual(designs.W01.views.map((v) => v.label), ['Desktop', 'Phone']);
+});
+
+test('a file added beside a register is found by its name', async () => {
+  const root = project();
+  writeFileSync(join(root, 'openspec/designs/W09-lost-card.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  const file = join(root, 'openspec/changes/add-members/specs/members/spec.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('Wireframes: W07 Member card', 'Wireframes: W07 Member card, W09 Lost card'));
+  const { report, data } = await build(root, 'add-members');
+  assert.equal(data.designs.W09?.title, 'Lost card');
+  assert.equal(data.designs.W06.title, 'Join the library');
+  assert.deepEqual(report.warnings, ['No design W12 in openspec/designs.']);
+});
+
+test('designs that no requirement in the project names are reported', async () => {
+  const root = project();
+  assert.deepEqual((await build(root, 'add-members')).report.unusedDesigns, ['W08 Returns desk']);
+});
+
+test('an archived change does not count as using a design', async () => {
+  const root = project();
+  const old = join(root, 'openspec/changes/archive/2026-01-05-returns/specs/lending');
+  mkdirSync(old, { recursive: true });
+  writeFileSync(join(old, 'spec.md'), '## ADDED Requirements\n\n### Requirement: Returns\nIt SHALL work.\n\nWireframes: W08 Returns desk\n');
+  assert.deepEqual((await build(root, 'add-members')).report.unusedDesigns, ['W08 Returns desk']);
 });
 
 test('with --wait, only the page itself can send answers, and sending ends the wait', async () => {

@@ -118,24 +118,44 @@ async function readItems(root, names) {
   return { items, sources };
 }
 
-// Lists the project's designs: from designs.json, or by file name (W03-lend-a-book@phone.svg).
+const words = (slug) => { const s = slug.replace(/[-_]+/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+// Lists the project's designs: from designs.json, then by file name (W03-lend-a-book@phone.svg).
 function findDesigns(dir) {
   const designs = new Map();
+  const listed = new Set();
   if (existsSync(join(dir, 'designs.json'))) {
     for (const d of JSON.parse(readFileSync(join(dir, 'designs.json'), 'utf8')).designs ?? []) {
       const variants = d.variants ?? (d.file ? [{ file: d.file }] : []);
+      for (const v of variants) listed.add(v.file);
       designs.set(d.id, { title: d.title ?? d.id, url: d.url, files: variants.map((v) => ({ label: v.label ?? '', file: v.file, size: v.size ?? d.size })) });
     }
-  } else if (existsSync(dir)) {
+  }
+  if (existsSync(dir)) {
+    const registered = new Set(designs.keys());
     for (const file of readdirSync(dir).sort()) {
       const m = file.match(/^([A-Za-z0-9][A-Za-z0-9._]*?)(?:[- ]([^@]*?))?(?:@(.+?))?\.(?:png|jpe?g|gif|webp|svg|html?)$/i);
-      if (!m) continue;
-      const d = designs.get(m[1]) ?? { title: (m[2] ?? m[1]).replace(/[-_]+/g, ' '), files: [] };
-      d.files.push({ label: m[3] ?? '', file });
+      if (!m || listed.has(file) || registered.has(m[1])) continue;
+      const d = designs.get(m[1]) ?? { title: words(m[2] ?? m[1]), files: [] };
+      d.files.push({ label: words(m[3] ?? ''), file });
       designs.set(m[1], d);
     }
   }
   return designs;
+}
+
+// The designs that no current spec or active change names.
+function findUnused(root, found) {
+  const used = new Set();
+  for (const part of ['specs', 'changes']) {
+    const dir = join(root, 'openspec', part);
+    if (!existsSync(dir)) continue;
+    for (const file of readdirSync(dir, { recursive: true })) {
+      if (basename(file) !== 'spec.md' || (part === 'changes' && file.startsWith(`archive${sep}`))) continue;
+      for (const id of splitDesignLine(readFileSync(join(dir, file), 'utf8')).ids ?? []) used.add(id);
+    }
+  }
+  return [...found].filter(([id]) => !used.has(id)).map(([id, d]) => (d.title === id ? id : `${id} ${d.title}`));
 }
 
 function embed(dir, { label, file, size }) {
@@ -148,10 +168,7 @@ function embed(dir, { label, file, size }) {
   return { label, size, src: `data:${MIME[type]};base64,${readFileSync(path).toString('base64')}` };
 }
 
-function readDesigns(root, ids) {
-  const dir = join(root, 'openspec', 'designs');
-  let found = new Map();
-  try { found = findDesigns(dir); } catch (e) { warnings.push(`openspec/designs/designs.json could not be read: ${e.message}`); }
+function readDesigns(dir, found, ids) {
   const out = {};
   for (const id of ids) {
     const d = found.get(id);
@@ -212,7 +229,11 @@ async function main() {
   if (!existsSync(join(root, 'openspec'))) fail(`${root} has no openspec folder. Pass the project with --root.`);
   const { items, sources } = await readItems(root, args.positionals);
   if (!items.length) fail('There are no requirements to review.');
-  const designs = readDesigns(root, new Set(items.flatMap((i) => i.designs ?? [])));
+  const dir = join(root, 'openspec', 'designs');
+  let found = new Map();
+  try { found = findDesigns(dir); } catch (e) { warnings.push(`openspec/designs/designs.json could not be read: ${e.message}`); }
+  const designs = readDesigns(dir, found, new Set(items.flatMap((i) => i.designs ?? [])));
+  const unusedDesigns = findUnused(root, found);
 
   // An answer belongs to this key, so editing the requirement or its designs asks again.
   for (const i of items) i.key = hash([i.file, i.name, i.text, i.scenarios, i.designs, (i.designs ?? []).map((d) => designs[d])]);
@@ -223,7 +244,7 @@ async function main() {
     const data = JSON.stringify({ id, project: basename(root), sources, items, designs, send }).replace(/</g, '\\u003c');
     return template.replace('"__REVIEW_DATA__"', () => data);
   };
-  const report = (page) => console.log(JSON.stringify({ page, requirements: items.length, withoutDesign: items.filter((i) => !i.designs).map((i) => i.name), warnings }, null, 2));
+  const report = (page) => console.log(JSON.stringify({ page, requirements: items.length, withoutDesign: items.filter((i) => !i.designs).map((i) => i.name), unusedDesigns, warnings }, null, 2));
   if (args.values.wait) return console.log(`\n${await serve(id, makePage, report)}`);
   const out = resolve(args.values.out ?? join(tmpdir(), `spec-review-${id}`, 'review.html'));
   mkdirSync(join(out, '..'), { recursive: true });
